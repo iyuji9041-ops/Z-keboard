@@ -56,12 +56,12 @@ class ZaswixMergedFeaturesTest {
     @Test
     fun colorWheelMathCoversPureRedAndRoundTrips() {
         val pureRed = ZaswixColorWheelMath.hsvToArgb(0f, 1f, 1f, 1f)
-        assertEquals(0xFFFF0000L.toInt(), pureRed)
+        assertEquals(0xFFFF0000L, pureRed)
 
         val green = ZaswixColorWheelMath.hsvToArgb(120f, 1f, 1f, 1f)
-        assertEquals(0xFF00FF00L.toInt(), green)
+        assertEquals(0xFF00FF00L, green)
 
-        val roundTrip = ZaswixColorWheelMath.argbToHsv(pureRed.toLong() and 0xFFFFFFFFL)
+        val roundTrip = ZaswixColorWheelMath.argbToHsv(pureRed)
         assertEquals(0f, roundTrip[0], 0.5f)
         assertEquals(1f, roundTrip[1], 0.01f)
         assertEquals(1f, roundTrip[2], 0.01f)
