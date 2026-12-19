@@ -3,8 +3,11 @@
     <string name="app_name">Zaswix Board</string>
     <string name="ime_name">Zaswix Board</string>
     <string name="subtype_en">English (US)</string>
+    <string name="subtype_en_in">Hinglish (en-IN)</string>
+    <string name="subtype_hi">हिन्दी (Hindi)</string>
+    <string name="subtype_or">ଓଡ଼ିଆ (Odia)</string>
+    <string name="subtype_bn">বাংলা (Bengali)</string>
     <string name="subtype_en_gb">English (UK)</string>
-    <string name="subtype_ru">Русский</string>
     <string name="subtype_uk">Українська</string>
     <string name="subtype_be">Беларуская</string>
     <string name="subtype_kk">Қазақ</string>

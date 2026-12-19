@@ -88,7 +88,7 @@ class PhraseEval {
     @Test
     fun evaluate() {
         val report = StringBuilder()
-        for ((lang, code) in listOf(Languages.RU to "ru", Languages.EN to "en")) {
+        for ((lang, code) in listOf(Languages.EN to "en")) {
             if (!File("src/main/assets/dict/$code.txt").exists()) continue
             val list = phrases(code)
             install(lang, code, false)
@@ -110,9 +110,9 @@ class PhraseEval {
     @Test
     fun tune() {
         if (System.getenv("TUNE") == null) return
-        val lang = Languages.RU
-        install(lang, "ru", true)
-        val list = phrases("ru")
+        val lang = Languages.EN
+        install(lang, "en", true)
+        val list = phrases("en")
         val t = WordPredictorEngine.Typo
         // испорченное чистое слово намного хуже упущенного исправления
         fun value(s: Score) = s.nextTop3 + s.prefixTop3 + s.fixed - 20.0 * s.broken

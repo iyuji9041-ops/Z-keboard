@@ -703,6 +703,15 @@ data class ToolDef(val id: String, val title: String, val slot: String?, val ico
 object Toolbar {
     /** Все кнопки в порядке по умолчанию. Читает состояние плагинов — вызывать из композиции или главного потока. */
     fun catalog(): List<ToolDef> = buildList {
+        add(ToolDef("undo", "Undo", "undo", Icons.AutoMirrored.Rounded.Undo, null))
+        add(ToolDef("redo", "Redo", "redo", Icons.AutoMirrored.Rounded.Redo, null))
+        add(ToolDef("edit_bar", "Text Edit", "edit_bar", Icons.Rounded.SelectAll, null))
+        add(ToolDef("text_styles", "Text Styles", "text_styles", Icons.Rounded.TextFormat, null))
+        add(ToolDef("custom_symbols", "Custom Symbols", "custom_symbols", Icons.Rounded.Star, null))
+        add(ToolDef("usage_stats", "Most Used", "usage_stats", Icons.Rounded.BarChart, null))
+        add(ToolDef("clipboard", tr("Буфер обмена"), "clipboard", Icons.Rounded.ContentPaste, null))
+        add(ToolDef("emoji", tr("Эмодзи"), "emoji", Icons.Rounded.EmojiEmotions, null))
+        add(ToolDef("voice", "Voice Typing", "voice", Icons.Rounded.Mic, null))
         add(ToolDef("plugins", tr("Плагины"), "plugins", Icons.Rounded.Extension, null))
         for (p in PluginRepository.active) {
             p.actions.forEachIndexed { i, a ->
@@ -710,17 +719,9 @@ object Toolbar {
             }
         }
         for (b in ScriptHost.buttons) if (b.toolbar) add(ToolDef("btn:${b.pluginId}:${b.id}", tr(b.title), null, null, b.icon))
-        add(ToolDef("undo", "Undo", "undo", Icons.AutoMirrored.Rounded.Undo, null))
-        add(ToolDef("redo", "Redo", "redo", Icons.AutoMirrored.Rounded.Redo, null))
-        add(ToolDef("edit_bar", "Text Edit", "edit_bar", Icons.Rounded.SelectAll, null))
-        add(ToolDef("text_styles", "Text Styles", "text_styles", Icons.Rounded.TextFormat, null))
-        add(ToolDef("custom_symbols", "Custom Symbols", "custom_symbols", Icons.Rounded.Star, null))
-        add(ToolDef("usage_stats", "Most Used", "usage_stats", Icons.Rounded.BarChart, null))
         add(ToolDef("translate", tr("Переводчик"), "translate", Icons.Rounded.Translate, null))
         add(ToolDef("ai_fix", tr("Исправить текст"), "ai_fix", Icons.Rounded.AutoFixHigh, null))
         add(ToolDef("gif", "GIF", "gif", Icons.Rounded.GifBox, null))
-        add(ToolDef("clipboard", tr("Буфер обмена"), "clipboard", Icons.Rounded.ContentPaste, null))
-        add(ToolDef("emoji", tr("Эмодзи"), "emoji", Icons.Rounded.EmojiEmotions, null))
         add(ToolDef("one_handed", tr("Одна рука"), "one_handed", Icons.Rounded.SwapHoriz, null))
         add(ToolDef("floating", tr("Плавающая клавиатура"), "floating", Icons.Rounded.PictureInPictureAlt, null))
         add(ToolDef("incognito", tr("Инкогнито"), "incognito", Icons.Rounded.VisibilityOff, null))
@@ -787,6 +788,7 @@ internal fun ToolbarPill(state: KeyboardState, actions: KeyboardActions, setting
             id == "gif" -> actions.togglePanel(ActivePanel.GIF)
             id == "clipboard" -> actions.togglePanel(ActivePanel.CLIPBOARD)
             id == "emoji" -> actions.togglePanel(ActivePanel.EMOJI)
+            id == "voice" -> actions.togglePanel(ActivePanel.VOICE)
             id == "one_handed" -> KeyboardPrefs.edit(context) { putString("one_handed", if (settings.oneHanded == "OFF") "RIGHT" else "OFF") }
             id == "floating" -> KeyboardPrefs.edit(context) { putBoolean("floating_keyboard", !settings.floating) }
             id == "incognito" -> {

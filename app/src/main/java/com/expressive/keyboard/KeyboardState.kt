@@ -145,7 +145,7 @@ import kotlin.math.sqrt
 
 @Stable
 class KeyboardState {
-    var language by mutableStateOf(KeyboardLanguage.RU)
+    var language by mutableStateOf(KeyboardLanguage.EN)
     var shift by mutableStateOf(ShiftState.OFF)
     var symbolsPage by mutableIntStateOf(0)
     /** Поле числа или телефона: вместо букв — цифровая клавиатура. */

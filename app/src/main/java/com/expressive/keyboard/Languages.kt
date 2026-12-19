@@ -86,7 +86,6 @@ class KeyboardLanguage(
     }
 
     companion object {
-        val RU: KeyboardLanguage get() = Languages.RU
         val EN: KeyboardLanguage get() = Languages.EN
     }
 }
@@ -148,19 +147,17 @@ object Languages {
     private const val RU_ROWS_2 = "фывапролджэ"
     private const val RU_ROWS_3 = "ячсмитьбю"
 
-    val RU = L("ru", "RU", "Русский", "Русский", "ru-RU", listOf(RU_ROWS_1, RU_ROWS_2, RU_ROWS_3), dict = "ru")
-    val EN = L("en", "EN", "English", "Английский", "en-US", QWERTY, dict = "en")
+    val EN = L("en", "EN", "English", "English (US)", "en-US", QWERTY, dict = "en")
 
     val builtIn: List<KeyboardLanguage> = listOf(
-        RU, EN,
-        // варианты английского: та же раскладка и словарь, свой язык голосового ввода и перевода
-        L("en-gb", "GBR", "English (UK)", "Английский (Великобритания)", "en-GB", QWERTY, dict = "en"),
-        L("en-au", "AUS", "English (AU)", "Английский (Австралия)", "en-AU", QWERTY, dict = "en"),
-        L("en-ca", "CAN", "English (CA)", "Английский (Канада)", "en-CA", QWERTY, dict = "en"),
-        L("en-in", "IND", "English (IN)", "Английский (Индия)", "en-IN", QWERTY, dict = "en"),
-        L("en-ie", "IRL", "English (IE)", "Английский (Ирландия)", "en-IE", QWERTY, dict = "en"),
-        L("en-nz", "NZL", "English (NZ)", "Английский (Новая Зеландия)", "en-NZ", QWERTY, dict = "en"),
-        L("en-za", "ZAF", "English (ZA)", "Английский (ЮАР)", "en-ZA", QWERTY, dict = "en"),
+        EN,
+        L("en-in", "HING", "Hinglish", "Hinglish (en-IN)", "en-IN", QWERTY, dict = "hinglish"),
+        L("en-gb", "GBR", "English (UK)", "English (UK)", "en-GB", QWERTY, dict = "en"),
+        L("en-au", "AUS", "English (AU)", "English (AU)", "en-AU", QWERTY, dict = "en"),
+        L("en-ca", "CAN", "English (CA)", "English (CA)", "en-CA", QWERTY, dict = "en"),
+        L("en-ie", "IRL", "English (IE)", "English (IE)", "en-IE", QWERTY, dict = "en"),
+        L("en-nz", "NZL", "English (NZ)", "English (NZ)", "en-NZ", QWERTY, dict = "en"),
+        L("en-za", "ZAF", "English (ZA)", "English (ZA)", "en-ZA", QWERTY, dict = "en"),
         L("uk", "UK", "Українська", "Украинский", "uk-UA", listOf("йцукенгшщзхї", "фівапролджє", "ячсмитьбю"), "гґ ь'ʼ"),
         L("be", "BE", "Беларуская", "Белорусский", "be-BY", listOf("йцукенгшўзх'", "фывапролджэ", "ячсмітьбю"), "её гґ", dict = null),
         L("kk", "KK", "Қазақ", "Казахский", "kk-KZ", listOf("әіңғүұқөһ", RU_ROWS_1 + "ъ", RU_ROWS_2, RU_ROWS_3 + "ё"), dict = "kk"),
@@ -500,7 +497,7 @@ object Languages {
     fun enabled(settings: KeyboardSettings): List<KeyboardLanguage> {
         applyUserLayouts(settings.langLayouts)
         return settings.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().mapNotNull(::byId)
-            .ifEmpty { listOf(RU, EN).map(::withUser) }
+            .ifEmpty { listOfNotNull(EN, byId("en-in")).map(::withUser) }
     }
 
     // ------------------------------------------------------------------ свои раскладки

@@ -1,10 +1,12 @@
 package com.expressive.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ZaswixMergedFeaturesTest {
 
@@ -122,5 +124,74 @@ class ZaswixMergedFeaturesTest {
         hist.clear()
         assertEquals(0, hist.undoSize)
         assertEquals(0, hist.redoSize)
+    }
+
+    @Test
+    fun phase3RussianRemovedHinglishAndCleanedDictionaries() {
+        assertNull(Languages.byId("ru"))
+        assertEquals("en,en-in", KeyboardSettings().languages)
+        val hinglishLang = Languages.byId("en-in")
+        assertNotNull(hinglishLang)
+        assertEquals("hinglish", hinglishLang?.dict)
+        assertEquals("HING", hinglishLang?.label)
+
+        val enFile = File("src/main/assets/dict/en.txt")
+        if (enFile.exists()) {
+            val enWords = enFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+            assertTrue(enWords.size >= 40_000)
+            val enSet = enWords.toHashSet()
+            assertFalse("cg" in enSet)
+            assertFalse("ck" in enSet)
+            assertFalse("xx" in enSet)
+            assertFalse("eitan" in enSet)
+            assertTrue("the" in enSet)
+            assertTrue("receive" in enSet)
+
+            val enMore = File("src/main/assets/dict/en_more.txt")
+            if (enMore.exists()) {
+                val rare = enMore.readLines().mapNotNull { l -> l.substringBefore(' ').trim().takeIf { it.isNotEmpty() } }.toHashSet()
+                assertFalse("eitan" in rare)
+            }
+        }
+
+        val hingFile = File("src/main/assets/dict/hinglish.txt")
+        if (hingFile.exists()) {
+            val hWords = hingFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+            assertTrue(hWords.size >= 10_000)
+            assertTrue("lekin" in hWords)
+            assertTrue("nahi" in hWords)
+        }
+
+        val biFile = File("src/main/assets/dict/hinglish_bi.txt")
+        if (biFile.exists()) {
+            val bi = BigramModel(biFile.readLines().filter { it.isNotBlank() })
+            assertTrue(bi.known("aaj"))
+        }
+
+        val hiPack = File("src/main/assets/langpacks/hi.zblang")
+        if (hiPack.exists()) {
+            val parsed = hiPack.inputStream().use { Dictionaries.parseZblangArchive(it) }
+            assertEquals("hi", parsed.code)
+            assertTrue(parsed.words.size > 10_000)
+        }
+    }
+
+    @Test
+    fun phase3CleanedEnglishAutocorrectAndBilingualHinglish() {
+        val enFile = File("src/main/assets/dict/en.txt")
+        val hingFile = File("src/main/assets/dict/hinglish.txt")
+        if (!enFile.exists() || !hingFile.exists()) return
+        val enWords = enFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        val hWords = hingFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        val en = Languages.EN
+        val hing = Languages.byId("en-in")!!
+        WordPredictorEngine.installDictionary(en, enWords)
+        WordPredictorEngine.installDictionary(hing, hWords)
+
+        assertEquals("the", WordPredictorEngine.autoCorrectionFor("teh", en, "NORMAL"))
+        val snap = WordPredictorEngine.predict("eit", "", null, en, false)
+        val chips = snap?.chips?.map { it.displayText.lowercase() }.orEmpty()
+        assertFalse("eitan" in chips)
+        assertTrue("either" in chips)
     }
 }

@@ -667,10 +667,110 @@ object Dictionaries {
         CoroutineScope(Dispatchers.IO + BackgroundErrors).launch { download(context, code) }
     }
 
+    private val statCache = ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    data class ZblangPack(
+        val code: String,
+        val name: String,
+        val englishName: String,
+        val words: List<String>
+    )
+
+    fun parseZblangArchive(input: java.io.InputStream): ZblangPack {
+        var manifestRaw: String? = null
+        val dictLines = ArrayList<String>()
+        java.util.zip.ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name.substringAfterLast('/')
+                when (name.lowercase()) {
+                    "manifest.json" -> manifestRaw = zip.bufferedReader().readText()
+                    "dictionary.tsv", "dict.tsv", "dict.txt", "words.tsv", "words.txt" -> {
+                        if (dictLines.isEmpty()) {
+                            zip.bufferedReader().forEachLine { line -> dictLines += line }
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        val manifest = manifestRaw?.let { JSONObject(it) }
+            ?: throw IllegalArgumentException("Missing manifest.json in .zblang pack")
+        val rawCode = manifest.optString("code").trim().lowercase()
+        require(rawCode.isNotEmpty()) { "Missing language code in manifest.json" }
+        val targetCode = if (rawCode == "en-in") "hinglish" else rawCode
+        val seen = HashSet<String>(dictLines.size)
+        val clean = ArrayList<String>(dictLines.size)
+        for (line in dictLines) {
+            val t = line.trim()
+            if (t.isEmpty() || t.startsWith("#")) continue
+            val word = t.substringBefore('\t').substringBefore(' ').trim()
+            if (word.isNotEmpty() && seen.add(word)) clean += word
+        }
+        require(clean.isNotEmpty()) { "Dictionary in .zblang pack is empty" }
+        return ZblangPack(
+            code = targetCode,
+            name = manifest.optString("name", targetCode),
+            englishName = manifest.optString("englishName", targetCode),
+            words = clean
+        )
+    }
+
+    suspend fun importZblang(context: Context, uri: Uri): Result<ZblangPack> = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        runCatching {
+            val pack = app.contentResolver.openInputStream(uri)?.use(::parseZblangArchive)
+                ?: throw IllegalStateException("Cannot open selected .zblang file")
+            val f = file(app, pack.code)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, "${pack.code}.zbtmp")
+            tmp.writeText(pack.words.joinToString("\n"))
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                if (!tmp.renameTo(f)) throw IllegalStateException("Failed to save dictionary file")
+            }
+            statCache[pack.code] = pack.words.size to f.length()
+            WordPredictorEngine.invalidate(pack.code)
+            withContext(Dispatchers.Main) { version++ }
+            pack
+        }
+    }
+
+    fun packStats(context: Context, code: String): Pair<Int, Long>? {
+        val f = file(context, code)
+        if (f.exists() && f.length() > 0) {
+            return statCache[code] ?: runCatching {
+                val n = f.bufferedReader().useLines { s -> s.count { it.isNotBlank() } }
+                (n to f.length()).also { statCache[code] = it }
+            }.getOrNull()
+        }
+        if (!bundled(context, code)) return null
+        return statCache[code] ?: runCatching {
+            var count = 0
+            var bytes = 0L
+            context.assets.open("dict/$code.txt").bufferedReader().useLines { s ->
+                s.forEach { l -> if (l.isNotBlank()) count++ }
+            }
+            bytes += runCatching { context.assets.openFd("dict/$code.txt").length }.getOrDefault(0L)
+            if (bytes <= 0L) {
+                bytes = context.assets.open("dict/$code.txt").use { it.available().toLong() }
+            }
+            if (bundled(context, "${code}_more")) {
+                context.assets.open("dict/${code}_more.txt").bufferedReader().useLines { s ->
+                    s.forEach { l -> if (l.isNotBlank()) count++ }
+                }
+                val mb = runCatching { context.assets.openFd("dict/${code}_more.txt").length }.getOrDefault(0L)
+                bytes += if (mb > 0L) mb else context.assets.open("dict/${code}_more.txt").use { it.available().toLong() }
+            }
+            (count to bytes).also { statCache[code] = it }
+        }.getOrNull()
+    }
+
     fun delete(context: Context, code: String) {
         file(context, code).delete()
         moreFile(context, code).delete()
         moreMarker(context, code).delete()
+        statCache.remove(code)
         version++
         WordPredictorEngine.invalidate(code)
     }

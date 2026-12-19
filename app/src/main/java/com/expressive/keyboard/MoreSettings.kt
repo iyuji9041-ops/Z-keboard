@@ -170,6 +170,29 @@ internal fun LanguagesPage(settings: KeyboardSettings) {
         Subtypes.register(context, list)
     }
 
+    val zblangLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            Dictionaries.importZblang(context, uri)
+                .onSuccess { pack ->
+                    Toast.makeText(context, "Imported ${pack.englishName} (${pack.words.size} words)", Toast.LENGTH_SHORT).show()
+                    val lang = Languages.byId(pack.code) ?: if (pack.code == "hinglish") Languages.byId("en-in") else null
+                    if (lang != null && lang !in enabled) save(enabled + lang)
+                }
+                .onFailure {
+                    Toast.makeText(context, "Import failed: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+        }
+    }
+
+    SettingsSection("Offline Language Packs") {
+        ActionItem(
+            Icons.Rounded.UploadFile,
+            "Import .zblang Pack",
+            "Load an offline language pack archive from device storage (zero internet)",
+            onClick = { zblangLauncher.launch(arrayOf("*/*")) }
+        )
+    }
+
     fun download(lang: KeyboardLanguage) {
         val code = lang.dict ?: return
         scope.launch {
@@ -271,10 +294,19 @@ private fun dictState(context: Context, lang: KeyboardLanguage, status: Map<Stri
     val code = lang.dict ?: return tr("Без словаря — подсказки из ваших слов")
     status[code]?.let { return if (it == "загрузка…") tr("Словарь загружается…") else tr("Ошибка: {0}", it) }
     return when {
-        Dictionaries.bundled(context, code) -> tr("Словарь встроен")
+        Dictionaries.bundled(context, code) -> {
+            val stats = if (enabled) Dictionaries.packStats(context, code) else null
+            if (stats != null) {
+                val kb = String.format(Locale.US, "%.0f KB", stats.second / 1024f)
+                "Offline Pack • ${stats.first} words ($kb)"
+            } else tr("Словарь встроен")
+        }
         // в списке «Добавить язык» диск не трогаем: проверка файла для каждой из сотни строк тормозила прокрутку
         !enabled -> tr("Есть словарь подсказок")
-        Dictionaries.isInstalled(context, code) -> tr("Словарь скачан")
+        Dictionaries.isInstalled(context, code) -> {
+            val stats = Dictionaries.packStats(context, code)
+            if (stats != null) "Imported Pack • ${stats.first} words" else tr("Словарь скачан")
+        }
         enabled -> tr("Словарь не скачан — нажмите, чтобы скачать")
         else -> tr("Есть словарь подсказок")
     }

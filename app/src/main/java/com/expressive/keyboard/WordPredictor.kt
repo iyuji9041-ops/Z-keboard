@@ -733,7 +733,7 @@ object WordPredictorEngine {
                 }
             }
             // словари только включённых языков: лишний словарь — это память и полсекунды работы процессора при каждом запуске
-            val enabled = runCatching { Languages.enabled(KeyboardPrefs.current(app)) }.getOrDefault(listOf(KeyboardLanguage.RU, KeyboardLanguage.EN))
+            val enabled = runCatching { Languages.enabled(KeyboardPrefs.current(app)) }.getOrDefault(listOfNotNull(Languages.EN, Languages.byId("en-in")))
             enabled.forEach { prepare(app, it) }
         }
     }
@@ -843,12 +843,9 @@ object WordPredictorEngine {
             try {
                 var words = LinkedHashSet<String>()
                 Dictionaries.read(app, code)?.let { list -> list.forEach { if (it.isNotBlank()) words += it.trim() } }
-                when (code) {
-                    "ru" -> RU_SEED.split(' ').forEach { if (it.isNotBlank()) words += it }
-                    "en" -> {
-                        EN_SEED.split(' ').forEach { if (it.isNotBlank()) words += it }
-                        words = addEnglishContractions(words)
-                    }
+                if (code == "en") {
+                    EN_SEED.split(' ').forEach { if (it.isNotBlank()) words += it }
+                    words = addEnglishContractions(words)
                 }
                 pluginWords[lang.id]?.let { words += it.map { w -> w.lowercase() } }
                 // свои слова пользователя не исправляются (dict.mine), но и не считаются самыми частыми: раньше они
@@ -1353,11 +1350,7 @@ object WordPredictorEngine {
                 glideCache[code] = list
             } else {
                 // Пока словарь догружается в фоне, отдаём базовый набор слов, чтобы свайп сработал сразу.
-                val seed = when (code) {
-                    "ru" -> RU_SEED
-                    "en" -> EN_SEED
-                    else -> ""
-                }
+                val seed = if (code == "en") EN_SEED else ""
                 seed.split(' ').forEachIndexed { idx, w ->
                     if (w.length >= 2) list += w to kotlin.math.ln(1f + idx / 10f)
                 }
@@ -2205,6 +2198,38 @@ object WordPredictorEngine {
                 d.rare?.completions(lower, limit)?.forEach { (w, r) ->
                     val s = kotlin.math.ln(2f + r) - 0.7f * kotlin.math.ln(1f + userCount(lang, w))
                     scored[w] = min(scored[w] ?: Float.MAX_VALUE, s)
+                }
+            }
+        }
+        // Bilingual English <-> Hinglish completions when both dictionaries are loaded.
+        if (lang.baseId == "en") {
+            val partnerCode = if (lang.dict == "hinglish") "en" else "hinglish"
+            val pd = dicts[partnerCode]
+            if (pd != null) {
+                var plo = 0
+                var phi = pd.sorted.size
+                while (plo < phi) {
+                    val mid = (plo + phi) ushr 1
+                    if (pd.sorted[mid] < lower) plo = mid + 1 else phi = mid
+                }
+                val pTop = ArrayList<Pair<String, Int>>()
+                var pi = plo
+                while (pi < pd.sorted.size && pd.sorted[pi].startsWith(lower)) {
+                    val w = pd.sorted[pi]
+                    if (w.length > lower.length) pTop += w to (pd.rank[w] ?: Int.MAX_VALUE)
+                    pi++
+                }
+                pTop.sortBy { it.second }
+                for ((w, r) in pTop.take(max(limit, 8))) {
+                    val s = 0.45f + kotlin.math.ln(2f + r) - 0.7f * kotlin.math.ln(1f + userCount(lang, w))
+                    scored[w] = min(scored[w] ?: Float.MAX_VALUE, s)
+                }
+                if (prev.isNotEmpty()) {
+                    for (w in pd.bigrams?.next(prev).orEmpty()) {
+                        if (w.length > lower.length && w.startsWith(lower)) {
+                            scored.putIfAbsent(w, 0.35f + kotlin.math.ln(2f + (pd.rankOf(w).takeIf { it >= 0 } ?: 100_000)))
+                        }
+                    }
                 }
             }
         }

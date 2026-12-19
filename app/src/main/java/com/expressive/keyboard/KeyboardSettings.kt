@@ -350,7 +350,7 @@ data class KeyboardSettings(
     /** Настройки тем: JSON { "id темы": { "id настройки": значение } }. */
     val skinOptions: String = "",
     // --- языки и подсказки ---
-    val languages: String = "ru,en",              // включённые языки по порядку
+    val languages: String = "en,en-in",              // включённые языки по порядку
     val autoCorrectStrength: String = "NORMAL",   // SAFE — только уверенные исправления | NORMAL — как Gboard
     val dictAutoDownload: Boolean = true,         // скачивать словарь языка при включении
     val punctuationKeys: Boolean = true,          // «,» и «.» по бокам пробела, как в Gboard
@@ -575,7 +575,7 @@ object KeyboardPrefs {
             colorFuncText = p.getInt("color_func_text", 0),
             colorAccent = p.getInt("color_accent", 0),
             colorAccentText = p.getInt("color_accent_text", 0),
-            keyOpacity = p.getFloat("key_opacity", 1f).coerceIn(0.2f, 1f),
+            keyOpacity = p.getFloat("key_opacity", 1f).coerceIn(0f, 1f),
             keyBackground = p.getBoolean("key_background", true),
             bgTransparency = p.getFloat("bg_transparency", 0f).coerceIn(0f, 1f),
             bgImageVersion = p.getLong("bg_image_version", 0L),
@@ -692,7 +692,9 @@ object KeyboardPrefs {
             incognito = p.getBoolean("incognito", false),
             skinPlugin = p.getString("skin_plugin", "") ?: "",
             skinOptions = p.getString("skin_options", "") ?: "",
-            languages = p.getString("languages", "ru,en")?.ifBlank { "ru,en" } ?: "ru,en",
+            languages = (p.getString("languages", "en,en-in") ?: "en,en-in")
+                .split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "ru" }.joinToString(",")
+                .ifBlank { "en,en-in" },
             autoCorrectStrength = p.getString("auto_correct_strength", "NORMAL") ?: "NORMAL",
             dictAutoDownload = p.getBoolean("dict_auto_download", true),
             punctuationKeys = p.getBoolean("punctuation_keys", true),
@@ -719,7 +721,7 @@ object KeyboardPrefs {
             emojiStyle = p.getString("emoji_style", null) ?: if (p.getLong("emoji_font_version", 0L) != 0L) "CUSTOM" else "SYSTEM",
             emojiSizeDp = p.getFloat("emoji_size_dp", 32f).takeIf { it.isFinite() }?.coerceIn(24f, 56f) ?: 32f,
             emojiReturnToKeyboard = p.getBoolean("emoji_return_keyboard", false),
-            appLanguage = p.getString("app_language", null).let { if (it == "ru" || it == "en") it else "SYSTEM" },
+            appLanguage = p.getString("app_language", null).let { if (it == "en" || it == "es") it else "SYSTEM" },
             designStyle = p.getString("design_style", "EXPRESSIVE") ?: "EXPRESSIVE",
             shapeAmount = p.getString("shape_amount", ShapeAmount.FULL) ?: ShapeAmount.FULL
         )

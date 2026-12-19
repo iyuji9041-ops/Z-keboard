@@ -1,16 +1,16 @@
 <p align="center">
-  <img src="screenshots/icon.png" width="120" alt="N Keyboard Icon" />
+  <img src="screenshots/icon.png" width="120" alt="Zaswix Board Icon" />
 </p>
 
-# N Keyboard
+# Zaswix Board
 
 <p align="center">
   <strong>The Next-Generation Universal Android Keyboard — Engineered for Speed, Precision, Expressive Design, and Complete Privacy.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/nadimsheikhofficial67-png/N-Keyboard/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Latest%20APK%20(v1.0.0)-007AFF?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK">
+  <a href="https://github.com/iyuji9041-ops/Z-keboard/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20APK-007AFF?style=for-the-badge&logo=android&logoColor=white" alt="Download Latest APK">
   </a>
 </p>
 
@@ -204,24 +204,24 @@ A keyboard handles your most personal communication. N Keyboard is engineered wi
 
 ## Installation Guide
 
-Installing **N Keyboard** takes less than a minute:
+Installing **Zaswix Board** takes less than a minute:
 
-1. Open the **[GitHub Releases](https://github.com/nadimsheikhofficial67-png/N-Keyboard/releases)** page.
-2. Download the latest release APK (`NKeyboard-x.x.x-release.apk`).
+1. Open the **[GitHub Releases](https://github.com/iyuji9041-ops/Z-keboard/releases)** page.
+2. Download the latest release APK (`Zaswix-Board-v*-Release-Signed.apk`).
 3. Tap the downloaded APK on your Android device and allow installation from your browser/file manager if prompted.
-4. Launch **N Keyboard** from your app drawer.
+4. Launch **Zaswix Board** from your app drawer.
 5. Follow the two-step onboarding checklist:
-   - **Step 1:** Enable **N Keyboard** in Android System Language & Input settings.
-   - **Step 2:** Select **N Keyboard** as your active default keyboard.
+   - **Step 1:** Enable **Zaswix Board** in Android System Language & Input settings.
+   - **Step 2:** Select **Zaswix Board** as your active default keyboard.
 6. Choose your languages, pick your favorite theme, and start typing!
 
 ---
 
 ## Updating via GitHub Releases
 
-N Keyboard includes a built-in, cryptographically verified GitHub Releases updater — with **automatic background checks turned OFF by default**:
+Zaswix Board includes a built-in, cryptographically verified GitHub Releases updater — with **automatic background checks turned OFF by default**:
 
-1. Open **N Keyboard** → **About** → **Updates**.
+1. Open **Zaswix Board** → **About** → **Updates**.
 2. Tap **Check for updates** whenever you want to check for a new version.
 3. If a newer release is available on this repository, review the release notes and tap **Update**.
 4. The app downloads the official APK, verifies its package signature and SHA-256 digest, and launches Android's system installer cleanly without losing your settings, themes, or learned words.
@@ -280,26 +280,26 @@ N Keyboard includes a built-in, cryptographically verified GitHub Releases updat
 
 ## Frequently Asked Questions (FAQ)
 
-**Q: Does N Keyboard require internet access to type?**
+**Q: Does Zaswix Board require internet access to type?**
 No. All typing, layouts, swipe gestures, offline dictionaries, themes, and clipboard features work 100% offline. Internet permission is only used when you explicitly tap optional features like manual GitHub update checks, dictionary downloads, GIF search, translation, or your own AI API key.
 
-**Q: Will installing N Keyboard overwrite my existing keyboard?**
-No. N Keyboard installs cleanly as a standalone app (`com.nkeyboard.app`) and can coexist safely alongside Gboard, Samsung Keyboard, or any other input method.
+**Q: Will installing Zaswix Board overwrite my existing keyboard?**
+No. Zaswix Board installs cleanly as a standalone app (`com.zaswix`) and can coexist safely alongside Gboard, Samsung Keyboard, or any other input method.
 
 **Q: Why is Auto-Update turned off by default?**
-To respect your privacy, battery, and bandwidth. N Keyboard never phones home automatically unless you explicitly tap **Check for updates** or manually enable the startup check toggle.
+To respect your privacy, battery, and bandwidth. Zaswix Board never phones home automatically unless you explicitly tap **Check for updates** or manually enable the startup check toggle.
 
 **Q: Can I customize the look of the keyboard completely?**
-Yes — you can customize key shapes, corner roundness, fonts, colors, wallpaper/video backgrounds, skins, animations, haptics, and even import/export full theme packages.
+Yes — you can customize key shapes, corner roundness, fonts, colors, wallpaper/video backgrounds, skins, animations, haptics, custom key sounds, and even import/export full theme packages.
 
 **Q: How do I report a bug or suggest a feature?**
-Open an issue on the [GitHub Issues](https://github.com/nadimsheikhofficial67-png/N-Keyboard/issues) tab with your Android version, device model, and a short description of what happened.
+Open an issue on the [GitHub Issues](https://github.com/iyuji9041-ops/Z-keboard/issues) tab with your Android version, device model, and a short description of what happened.
 
 ---
 
 ## Roadmap
 
-- Expanded offline frequency dictionaries for even more global languages.
+- Expanded offline frequency dictionaries including English (58k), Hinglish (10.7k), and 12 Indian `.zblang` packs.
 - Additional expressive theme presets and adaptive glass effects.
 - Enhanced tablet split-layout ergonomics and hardware keyboard shortcuts.
 - Community-driven feature refinements based on GitHub Issues and Discussions.
@@ -308,17 +308,14 @@ Open an issue on the [GitHub Issues](https://github.com/nadimsheikhofficial67-pn
 
 ## Credits & Acknowledgments
 
-**N Keyboard** is an independent, upgraded fork built upon the open-source foundation of **[Expressive Keyboard](https://github.com/kotlalipopus/Expressive-Keyboard)**.
-
-- **Original Project:** [Expressive Keyboard](https://github.com/kotlalipopus/Expressive-Keyboard) by **kotlalipopus** (and contributors) — licensed under the [MIT License](LICENSE).
-- Huge thanks to the upstream creators for building the original Jetpack Compose / Material 3 Expressive keyboard engine that made **N Keyboard** possible.
+**Zaswix Board** is built using Kotlin, Jetpack Compose, and Material 3 under the [MIT License](LICENSE).
 
 ---
 
 ## Author & Community
 
-- **Creator & Maintainer:** **Nadim Mahmud**
-- **GitHub Profile:** [github.com/nadimsheikhofficial67-png](https://github.com/nadimsheikhofficial67-png)
-- **Official Repository & Releases:** [github.com/nadimsheikhofficial67-png/N-Keyboard](https://github.com/nadimsheikhofficial67-png/N-Keyboard)
+- **Maintainer:** **iyuji9041-ops**
+- **GitHub Profile:** [github.com/iyuji9041-ops](https://github.com/iyuji9041-ops)
+- **Official Repository & Releases:** [github.com/iyuji9041-ops/Z-keboard](https://github.com/iyuji9041-ops/Z-keboard)
 
-If you enjoy using **N Keyboard**, please consider giving this repository a **Star (⭐)** on GitHub to help others discover it worldwide!
+If you enjoy using **Zaswix Board**, please consider giving this repository a **Star (⭐)** on GitHub!

@@ -81,7 +81,7 @@ object ThemeOptions {
         }
         if (skin.usesGlass || skin.dark?.usesGlass == true) {
             val g = all.firstNotNullOfOrNull { it.glass } ?: GlassSpec()
-            add(SkinOption("glass.opacity", "Непрозрачность клавиш", OptionType.SLIDER, 1f, 0.2f, 1f, "glass.opacity"))
+            add(SkinOption("glass.opacity", "Непрозрачность клавиш", OptionType.SLIDER, 1f, 0f, 1f, "glass.opacity"))
             add(SkinOption("glass.frost", "Матовость клавиш", OptionType.SLIDER, g.frost, 0f, 1f, "glass.frost"))
             add(SkinOption("glass.highlight", "Внутренний блик", OptionType.SLIDER, g.highlight, 0f, 1f, "glass.highlight"))
             add(SkinOption("glass.rim", "Светлый ободок", OptionType.SLIDER, g.rim, 0f, 1f, "glass.rim"))

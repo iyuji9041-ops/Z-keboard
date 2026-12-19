@@ -23,13 +23,13 @@ android {
         applicationId = "com.zaswix"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         vectorDrawables {
             useSupportLibrary = true
         }
-        // в APK остаются только нужные языки ресурсов библиотек
-        resourceConfigurations += listOf("ru", "en")
+        // Keep only active locale resources (English & Spanish)
+        resourceConfigurations += listOf("en", "es")
 
         // ключи GIF-сервисов — из local.properties (он не попадает в git): KLIPY_API_KEY=… и/или GIPHY_API_KEY=…
         val local = Properties().apply {

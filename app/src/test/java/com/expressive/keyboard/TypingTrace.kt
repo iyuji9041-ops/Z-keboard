@@ -25,19 +25,6 @@ class TypingTrace {
         val out = StringBuilder()
         val rnd = kotlin.random.Random(7)
         val sets = listOf(
-            Languages.RU to "ru" to listOf(
-                "привет как дела что делаешь сегодня вечером",
-                "я не знаю что тебе сказать",
-                "давай встретимся завтра в шесть",
-                "спасибо большое за помощь",
-                "ты уже дома или еще на работе",
-                "скинь пожалуйста номер телефона",
-                "мне кажется это не очень хорошая идея",
-                // с опечатками
-                "превет как дила",
-                "я сигодня не смагу прийти",
-                "позвани мне когда освабодишься"
-            ),
             Languages.EN to "en" to listOf(
                 "hello how are you doing today",
                 "i do not know what to say",
@@ -77,9 +64,11 @@ class TypingTrace {
      */
     @Test
     fun midword() {
-        val lang = Languages.RU
-        install(lang, "ru")
-        val phrases = File("src/test/resources/heldout_ru.txt").readLines()
+        val lang = Languages.EN
+        install(lang, "en")
+        val phrasesFile = File("src/test/resources/phrases_en.txt")
+        if (!phrasesFile.exists()) return
+        val phrases = phrasesFile.readLines()
             .map { it.trim().lowercase().split(' ').filter { w -> w.isNotEmpty() && w.all { c -> c.isLetter() } } }.filter { it.size > 1 }.take(700)
         val rnd = kotlin.random.Random(11)
         val keys = lang.keyPositions

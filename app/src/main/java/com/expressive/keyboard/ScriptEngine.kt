@@ -1691,7 +1691,7 @@ object ScriptHost {
         val dict = linkedMapOf<String, Any?>()
         fun langOf(a: Array<Any?>, i: Int): KeyboardLanguage {
             val lid = str(a, i).ifEmpty { b()?.scriptLanguage().orEmpty() }
-            return Languages.withUser(Languages.byId(lid) ?: Languages.byId(b()?.scriptLanguage().orEmpty()) ?: KeyboardLanguage.RU)
+            return Languages.withUser(Languages.byId(lid) ?: Languages.byId(b()?.scriptLanguage().orEmpty()) ?: KeyboardLanguage.EN)
         }
         def(dict, "predict") { a ->
             val lang = langOf(a, 2)

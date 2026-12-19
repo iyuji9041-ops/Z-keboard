@@ -512,7 +512,7 @@ object ZaswixExtrasStore {
         KeyboardPrefs.edit(context) { putString(PREF_ACTIVE_SYMBOL_TAB, id) }
 
     fun selectionGesturesEnabled(context: Context): Boolean =
-        p(context).getBoolean(PREF_SELECTION_GESTURES, true)
+        p(context).getBoolean(PREF_SELECTION_GESTURES, false)
 
     fun setSelectionGesturesEnabled(context: Context, on: Boolean) =
         KeyboardPrefs.edit(context) { putBoolean(PREF_SELECTION_GESTURES, on) }

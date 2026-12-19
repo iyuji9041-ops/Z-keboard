@@ -330,21 +330,26 @@ internal fun ColorsPage(settings: KeyboardSettings) {
         ColorRow("Служебные клавиши", settings.colorFunc, auto.func) { picker = ColorTarget("color_func", "Служебные клавиши") }
         ColorRow("Текст служебных", settings.colorFuncText, auto.onFunc) { picker = ColorTarget("color_func_text", "Текст служебных") }
         ToggleItem(
-            Icons.Rounded.Layers, "Подложка клавиш",
-            if (settings.keyBackground) "Плашки под буквами — как в теме"
-            else "Без плашек: только буквы на фоне. Их не видно и при размытии",
+            Icons.Rounded.Layers, "Key Background Box",
+            if (settings.keyBackground) "Show key boxes behind letters (turn off for transparent keys)"
+            else "Transparent keys: only letters & icons visible over wallpaper",
             settings.keyBackground
         ) { on -> KeyboardPrefs.edit(context) { putBoolean("key_background", on) } }
+        ToggleItem(
+            Icons.Rounded.BorderOuter, "Key Borders & Outlines",
+            "Show thin outline border around keys",
+            settings.showKeyBorders
+        ) { KeyboardPrefs.edit(context) { putBoolean("show_key_borders", it) } }
         SliderItem(
-            icon = Icons.Rounded.Opacity, title = "Непрозрачность клавиш",
-            value = settings.keyOpacity, range = 0.2f..1f,
+            icon = Icons.Rounded.Opacity, title = "Key Box Opacity",
+            value = settings.keyOpacity, range = 0f..1f,
             format = { "${(it * 100).roundToInt()}%" },
             onCommit = { v -> KeyboardPrefs.edit(context) { putFloat("key_opacity", v) } }
         )
         SliderItem(
-            icon = Icons.Rounded.Opacity, title = "Прозрачность фона",
+            icon = Icons.Rounded.Opacity, title = "Keyboard Background Transparency",
             value = settings.bgTransparency, range = 0f..1f,
-            format = { if (it < 0.01f) tr("Нет") else "${(it * 100).roundToInt()}%" },
+            format = { if (it < 0.01f) "Solid" else "${(it * 100).roundToInt()}%" },
             onCommit = { v -> KeyboardPrefs.edit(context) { putFloat("bg_transparency", v) } }
         )
         ActionItem(Icons.Rounded.RestartAlt, "Вернуть цвета темы", "Сбросить акцент, ручные цвета и прозрачность", onClick = { KeyboardPrefs.resetColors(context) })
@@ -605,9 +610,8 @@ internal fun KeyboardSizePage(settings: KeyboardSettings) {
     val context = LocalContext.current
     SettingsSection("Размеры") {
         SliderItem(
-            icon = Icons.Rounded.Height, title = "Высота клавиш",
-            // на планшете (от 600 dp) клавиши можно сделать заметно выше
-            value = settings.keyHeightDp, range = 32f..(if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 96f else 68f),
+            icon = Icons.Rounded.Height, title = "Key Height",
+            value = settings.keyHeightDp, range = 32f..96f,
             format = { "${it.roundToInt()} dp" },
             onCommit = { v -> KeyboardPrefs.edit(context) { putFloat("key_height_dp", v) } }
         )
@@ -729,8 +733,11 @@ internal fun KeysPage(settings: KeyboardSettings, onNavigate: (SettingsPage) -> 
         ToggleItem(Icons.Rounded.TouchApp, "Всплывающая буква при нажатии", null, settings.keyPreview) {
             KeyboardPrefs.edit(context) { putBoolean("key_preview", it) }
         }
-        ToggleItem(Icons.Rounded.BorderOuter, "Контур клавиш", null, settings.showKeyBorders) {
+        ToggleItem(Icons.Rounded.BorderOuter, "Key Borders & Outlines", "Show outline border around keys", settings.showKeyBorders) {
             KeyboardPrefs.edit(context) { putBoolean("show_key_borders", it) }
+        }
+        ToggleItem(Icons.Rounded.PushPin, "Pin Toolbar Always Visible", "Keep toolbar shortcuts pinned instead of only behind the grid button", settings.pinnedTools) {
+            KeyboardPrefs.edit(context) { putBoolean("pinned_tools", it) }
         }
         ToggleItem(Icons.Rounded.SelectAll, "Панель редактирования", "Над клавиатурой: курсор, выделение, копировать и вставить", settings.editBar) {
             KeyboardPrefs.edit(context) { putBoolean("edit_bar", it) }

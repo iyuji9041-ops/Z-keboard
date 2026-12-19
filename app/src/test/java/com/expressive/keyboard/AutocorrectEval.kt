@@ -166,19 +166,19 @@ class AutocorrectEval {
     @Test
     fun tune() {
         if (System.getenv("TUNE") == null) return
-        val ru = Languages.RU
-        val dict = words("ru")
-        val more = rare("ru")
-        val oov = more.drop(150_000)
-        WordPredictorEngine.installDictionary(ru, dict, rareEntries(more.take(150_000)), typos("ru"))
+        val en = Languages.EN
+        val dict = words("en")
+        val more = rare("en")
+        val oov = more.drop(5_000)
+        WordPredictorEngine.installDictionary(en, dict, rareEntries(more.take(5_000)), typos("en"))
         val fingers = listOf(Finger(0.2f, 0.15f), Finger(0.3f, 0.22f), Finger(0.38f, 0.28f))
         fun score(): Double {
             var fixed = 0; var wrong = 0; var typos = 0; var broke = 0; var exact = 0
             for ((i, f) in fingers.withIndex()) {
-                val s = run(ru, dict, "NORMAL", f, 1500, 100 + i, true)
+                val s = run(en, dict, "NORMAL", f, 1500, 100 + i, true)
                 fixed += s.fixed; wrong += s.wrong; typos += s.typos; broke += s.brokeExact; exact += s.exact
             }
-            val (ob, _) = oovBroken(ru, oov, "NORMAL", 800, 5)
+            val (ob, _) = oovBroken(en, oov, "NORMAL", 800, 5)
             return 100.0 * fixed / typos - 1.5 * 100.0 * wrong / typos - 1.0 * 100.0 * ob / 800 - 20.0 * 100.0 * broke / exact
         }
         val t = WordPredictorEngine.Typo
@@ -238,23 +238,6 @@ class AutocorrectEval {
         WordPredictorEngine.installDictionary(en, enWords, rareEntries(rare("en")), typos("en"))
         val report = StringBuilder()
         val fingers = listOf("аккуратно" to Finger(0.2f, 0.15f), "быстро" to Finger(0.3f, 0.22f), "небрежно" to Finger(0.38f, 0.28f))
-        if (File("src/main/assets/dict/ru.txt").exists()) {
-            val ru = Languages.RU
-            val ruWords = words("ru")
-            val ruMore = rare("ru")
-            WordPredictorEngine.installDictionary(ru, ruWords, rareEntries(ruMore), typos("ru"))
-            for ((fname, f) in fingers) for (strength in listOf("NORMAL", "SAFE")) {
-                val t0 = System.nanoTime()
-                val s = run(ru, ruWords, strength, f, 4000, 7, touches = true)
-                val ms = (System.nanoTime() - t0) / 1_000_000
-                report.append("RU $fname $strength (${ms} мс)\n$s\n\n")
-            }
-            WordPredictorEngine.installDictionary(ru, ruWords, rareEntries(ruMore.take(150_000)), typos("ru"))
-            for (strength in listOf("NORMAL", "SAFE")) {
-                val (b, samples) = oovBroken(ru, ruMore.drop(150_000), strength, 1000, 3)
-                report.append("RU незнакомые слова $strength: испорчено $b из 1000: ${samples.take(30)}\n")
-            }
-        }
         val s = run(en, enWords, "NORMAL", fingers[1].second, 3000, 11, touches = true)
         report.append("EN быстро NORMAL\n$s\n\n")
         val out = File("build/eval/autocorrect.txt")

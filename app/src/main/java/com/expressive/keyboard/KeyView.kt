@@ -293,7 +293,7 @@ internal fun KeyView(
     val skin = LocalSkin.current
     val backdrop = LocalBackdrop.current
     // без подложки плашки нет у обычных клавиш; Enter и включённый Shift остаются акцентными
-    val plate = settings.keyBackground
+    val plate = settings.keyBackground && settings.keyOpacity > 0.01f
     val accentKey = key.type == KeyType.ENTER || (key.type == KeyType.SHIFT && shift != ShiftState.OFF)
     val colors = remember(key.type, shift, palette, plate) {
         val c = keyColors(key.type, shift, palette)
@@ -1041,7 +1041,9 @@ internal fun KeyView(
                 } else {
                     val r = lerpF(rest, fr.second * m, p)
                     val cr = CornerRadius(r, r)
-                    drawRoundRect(color = lerp(colors.bg, colors.activeBg, p), cornerRadius = cr)
+                    if (colors.bg.alpha > 0.005f || p > 0.01f) {
+                        drawRoundRect(color = lerp(colors.bg, colors.activeBg, p), cornerRadius = cr)
+                    }
                     if (border) drawRoundRect(color = borderColor, cornerRadius = cr, style = Stroke(1.dp.toPx()))
                 }
             },

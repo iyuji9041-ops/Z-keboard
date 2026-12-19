@@ -929,7 +929,7 @@ internal fun AppLanguageItem(settings: KeyboardSettings) {
     val context = LocalContext.current
     ChoiceItem(
         Icons.Rounded.Translate, "Язык приложения", null,
-        listOf("SYSTEM" to "Как в системе", "ru" to "Русский", "en" to "English"), settings.appLanguage
+        listOf("SYSTEM" to "Как в системе", "en" to "English", "es" to "Español"), settings.appLanguage
     ) { v -> KeyboardPrefs.edit(context) { putString("app_language", v) } }
 }
 
@@ -961,7 +961,7 @@ internal fun AuthorLine() {
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Link("Base:", "N-Keyboard (MIT)", "https://github.com/nadimsheikhofficial67-png")
+        Link("Maintainer:", "iyuji9041-ops", "https://github.com/iyuji9041-ops")
         Link("GitHub:", "Zaswix Board", "https://github.com/${Updater.REPO}")
     }
 }
@@ -1035,14 +1035,14 @@ internal fun AboutContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilledTonalButton(
-                    onClick = { openUrl("https://github.com/nadimsheikhofficial67-png") },
+                    onClick = { openUrl("https://github.com/iyuji9041-ops") },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Icon(Icons.Rounded.Person, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Nadim Mahmud", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text("iyuji9041-ops", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                 }
                 FilledTonalButton(
                     onClick = { openUrl("https://github.com/${Updater.REPO}") },

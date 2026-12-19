@@ -5,17 +5,36 @@
     android:supportsInlineSuggestions="true">
 
     <subtype
-        android:imeSubtypeLocale="ru_RU"
-        android:languageTag="ru-RU"
-        android:imeSubtypeMode="keyboard"
-        android:label="@string/subtype_ru" />
-
-    <subtype
         android:imeSubtypeLocale="en_US"
         android:languageTag="en-US"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
         android:label="@string/subtype_en" />
+
+    <subtype
+        android:imeSubtypeLocale="en_IN"
+        android:languageTag="en-IN"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="@string/subtype_en_in" />
+
+    <subtype
+        android:imeSubtypeLocale="hi_IN"
+        android:languageTag="hi-IN"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/subtype_hi" />
+
+    <subtype
+        android:imeSubtypeLocale="or_IN"
+        android:languageTag="or-IN"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/subtype_or" />
+
+    <subtype
+        android:imeSubtypeLocale="bn_IN"
+        android:languageTag="bn-IN"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/subtype_bn" />
 
     <subtype
         android:imeSubtypeLocale="en_GB"

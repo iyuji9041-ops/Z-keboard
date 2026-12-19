@@ -86,8 +86,8 @@ class GlideEval {
     @Test
     fun tune() {
         if (System.getenv("TUNE") == null) return
-        val lang = Languages.RU
-        val words = File("src/main/assets/dict/ru.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lang = Languages.EN
+        val words = File("src/main/assets/dict/en.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }
         WordPredictorEngine.installDictionary(lang, words)
         val lexicon = WordPredictorEngine.glideLexicon(lang)
         val keys = keys(lang)
@@ -120,9 +120,8 @@ class GlideEval {
 
     @Test
     fun evaluate() {
-        val useRu = File("src/main/assets/dict/ru.txt").exists()
-        val lang = if (useRu) Languages.RU else Languages.EN
-        val code = if (useRu) "ru" else "en"
+        val lang = Languages.EN
+        val code = "en"
         val words = File("src/main/assets/dict/$code.txt").readLines().map { it.trim() }.filter { it.isNotEmpty() }
         WordPredictorEngine.installDictionary(lang, words)
         val lexicon = WordPredictorEngine.glideLexicon(lang)

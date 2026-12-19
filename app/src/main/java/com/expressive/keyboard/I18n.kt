@@ -16,15 +16,14 @@ object I18n {
         private set
 
     private fun systemLang(): String = when (Locale.getDefault().language) {
-        "ru", "uk", "be", "kk", "ky", "tg", "tt", "ba", "uz" -> "ru"
         "es" -> "es"
         else -> "en"
     }
 
-    /** setting: SYSTEM, ru или en. */
+    /** setting: SYSTEM, es, or en (Russian removed). */
     fun apply(setting: String) {
         val next = when (setting) {
-            "ru", "en" -> setting
+            "en", "es" -> setting
             else -> systemLang()
         }
         if (next != lang) lang = next
