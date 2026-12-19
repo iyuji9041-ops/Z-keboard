@@ -254,34 +254,6 @@ internal fun ColorsPage(settings: KeyboardSettings) {
     val auto = remember(cs) { buildKeyPalette(cs, KeyboardSettings()) }
     val monet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    var landRev by remember { mutableIntStateOf(0) }
-    val landVer = remember(landRev) { ZaswixExtrasStore.landscapeBgVersion(context) }
-    val landIsVideo = remember(landRev) { ZaswixExtrasStore.landscapeBgIsVideo(context) }
-    val landLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            importing = true
-            try {
-                val ok = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
-                    val type = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-                    when {
-                        type?.startsWith("video/") != true && importBackground(context, uri, ZaswixExtrasStore.BG_IMAGE_LANDSCAPE_FILENAME) -> {
-                            ZaswixExtrasStore.setLandscapeBg(context, video = false)
-                            true
-                        }
-                        type?.startsWith("image/") != true && importBackgroundVideo(context, uri, ZaswixExtrasStore.BG_VIDEO_LANDSCAPE_FILENAME) -> {
-                            ZaswixExtrasStore.setLandscapeBg(context, video = true)
-                            true
-                        }
-                        else -> false
-                    }
-                }
-                if (ok) landRev++
-                else Toast.makeText(context, tr("Не удалось открыть фото или видео"), Toast.LENGTH_LONG).show()
-            } finally {
-                importing = false
-            }
-        }
-    }
     if (settings.showKeyboardPreview) PreviewSection(settings)
     // акцент — главный цвет клавиатуры: вверху и в одном месте (раньше он терялся среди цветов клавиш)
     val themeColors = PluginRepository.skinPlugin(settings)?.skin?.forMode(keyboardIsDark(settings))?.colors
