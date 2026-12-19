@@ -684,10 +684,10 @@ object Dictionaries {
                 val entry = zip.nextEntry ?: break
                 val name = entry.name.substringAfterLast('/')
                 when (name.lowercase()) {
-                    "manifest.json" -> manifestRaw = zip.bufferedReader().readText()
+                    "manifest.json" -> manifestRaw = zip.readBytes().toString(Charsets.UTF_8)
                     "dictionary.tsv", "dict.tsv", "dict.txt", "words.tsv", "words.txt" -> {
                         if (dictLines.isEmpty()) {
-                            zip.bufferedReader().forEachLine { line -> dictLines += line }
+                            dictLines.addAll(zip.readBytes().toString(Charsets.UTF_8).lineSequence())
                         }
                     }
                 }
