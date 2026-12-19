@@ -37,7 +37,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-internal fun importBackgroundVideo(context: Context, uri: Uri): Boolean = runCatching {
+internal fun importBackgroundVideo(context: Context, uri: Uri, destFileName: String = KeyboardPrefs.BG_VIDEO_FILENAME): Boolean = runCatching {
     val retriever = MediaMetadataRetriever()
     val rotation: Int
     try {
@@ -47,10 +47,10 @@ internal fun importBackgroundVideo(context: Context, uri: Uri): Boolean = runCat
     } finally {
         retriever.release()
     }
-    val dest = File(context.filesDir, KeyboardPrefs.BG_VIDEO_FILENAME)
+    val dest = File(context.filesDir, destFileName)
     // Перепаковываем без аудиодорожки (без перекодирования): MediaPlayer не открывает AudioTrack
     // и не дёргает синхронизацию звука на старте и при зацикливании.
-    val tmp = File(context.filesDir, "${KeyboardPrefs.BG_VIDEO_FILENAME}.mux.tmp")
+    val tmp = File(context.filesDir, "$destFileName.mux.tmp")
     val remuxed = remuxVideoOnly(context, uri, tmp, rotation)
     if (remuxed) {
         if (!tmp.renameTo(dest)) {
@@ -129,8 +129,8 @@ private fun remuxVideoOnly(context: Context, uri: Uri, outFile: File, rotation: 
     }
 }
 
-internal fun readBackgroundVideoFrame(context: Context): ImageBitmap? {
-    val file = File(context.filesDir, KeyboardPrefs.BG_VIDEO_FILENAME)
+internal fun readBackgroundVideoFrame(context: Context, fileName: String = KeyboardPrefs.BG_VIDEO_FILENAME): ImageBitmap? {
+    val file = File(context.filesDir, fileName)
     val retriever = MediaMetadataRetriever()
     return try {
         file.inputStream().use { retriever.setDataSource(it.fd) }
@@ -152,7 +152,13 @@ internal fun readBackgroundVideoFrame(context: Context): ImageBitmap? {
 }
 
 @Composable
-internal fun KeyboardVideo(settings: KeyboardSettings, modifier: Modifier, alpha: Float) {
+internal fun KeyboardVideo(
+    settings: KeyboardSettings,
+    modifier: Modifier,
+    alpha: Float,
+    fileName: String = KeyboardPrefs.BG_VIDEO_FILENAME,
+    version: Long = settings.bgImageVersion
+) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var started by remember(lifecycle) {
         mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -163,8 +169,8 @@ internal fun KeyboardVideo(settings: KeyboardSettings, modifier: Modifier, alpha
     }
     if (alpha <= 0.01f) return
     val context = LocalContext.current
-    val file = remember(context) { File(context.filesDir, KeyboardPrefs.BG_VIDEO_FILENAME) }
-    key(settings.bgImageVersion) {
+    val file = remember(context, fileName) { File(context.filesDir, fileName) }
+    key(version, fileName) {
         AndroidView(
             factory = { VideoBackgroundView(it, file) },
             modifier = if (settings.bgBlurDp > 0f && Build.VERSION.SDK_INT >= 31) {

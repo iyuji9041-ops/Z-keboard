@@ -211,6 +211,12 @@ internal suspend fun AwaitPointerEventScope.awaitPressEnd(id: PointerId): Boolea
     }
 }
 
+private object ZaswixGestureState {
+    @Volatile var shiftHeld = false
+    @Volatile var spaceTapCount = 0
+    @Volatile var lastSpaceUpAt = 0L
+}
+
 internal val VARIANT_KEY = KeyModel("")
 internal const val DELETE_WORD = "\u0000word"
 
@@ -325,6 +331,7 @@ internal fun KeyView(
     val cVariants by rememberUpdatedState(variants)
     val cSettings by rememberUpdatedState(settings)
     val cActions by rememberUpdatedState(actions)
+    val cContext = LocalContext.current
     val cGlide by rememberUpdatedState(glideEnabled)
     val cLiveUpper by rememberUpdatedState(liveUpper)
     val cVariantsFor by rememberUpdatedState<(Boolean) -> List<String>>(::variantsFor)
@@ -523,12 +530,28 @@ internal fun KeyView(
                                 }
                             }
                             KeyType.SHIFT -> {
-                                // Shift — в момент касания, как в Gboard: при быстром наборе палец уже жмёт букву,
-                                // пока Shift ещё не отпущен, и раньше заглавная терялась
+                                // Shift triggers immediately on press-down like Gboard; also track hold for Shift+Spacebar drag
+                                // and vertical swipe-up to toggle Text Edit tab.
+                                ZaswixGestureState.shiftHeld = true
+                                act.setShiftHeld(true)
                                 act.commitKey(k, cOutput)
-                                while (true) {
-                                    val ch = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: break
-                                    if (!ch.pressed) break
+                                var swipedUp = false
+                                val swipeUpThreshold = 26.dp.toPx()
+                                try {
+                                    while (true) {
+                                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: break
+                                        if (!ch.pressed) break
+                                        val dy = ch.position.y - down.position.y
+                                        val dx = ch.position.x - down.position.x
+                                        if (!swipedUp && dy < -swipeUpThreshold && abs(dy) > abs(dx) * 1.2f) {
+                                            swipedUp = true
+                                            ch.consume()
+                                            act.shiftSwipeUpEdit()
+                                        }
+                                    }
+                                } finally {
+                                    ZaswixGestureState.shiftHeld = false
+                                    act.setShiftHeld(false)
                                 }
                             }
                             KeyType.SPACE -> {
@@ -539,15 +562,18 @@ internal fun KeyView(
                                 var rolled = false
                                 var lastX = down.position.x
                                 var lastY = down.position.y
+                                var lastStepMs = down.uptimeMillis
                                 val verticalMode = if (inTranslator) "OFF" else cSettings.spaceSwipeVertical
                                 var vertical = false
                                 var horizontal = false
                                 var verticalLanguageDone = false
                                 var cursorMode = false
                                 var langIntent = false
+                                var shiftSelecting = ZaswixGestureState.shiftHeld && !inTranslator && ZaswixExtrasStore.selectionGesturesEnabled(cContext)
                                 Rollover.press(holder) {
-                                    if (!swiped && !picker && !rolled) {
+                                    if (!swiped && !picker && !rolled && !shiftSelecting) {
                                         rolled = true
+                                        ZaswixGestureState.spaceTapCount = 0
                                         act.commitKey(k, " ")
                                         releaseEarly()
                                     }
@@ -555,6 +581,7 @@ internal fun KeyView(
                                 // удержание пробела без движения — выбор клавиатуры
                                 val lpAt = when {
                                     inTranslator -> down.uptimeMillis + BOTH_HOLD_MS
+                                    shiftSelecting -> Long.MAX_VALUE
                                     cSettings.spaceLongAction != "OFF" -> down.uptimeMillis + 550L
                                     else -> Long.MAX_VALUE
                                 }
@@ -567,6 +594,7 @@ internal fun KeyView(
                                     if (ev == null) {
                                         if (rolled) continue
                                         Rollover.done(holder)
+                                        ZaswixGestureState.spaceTapCount = 0
                                         act.keyTick()
                                         if (inTranslator) swiped = true
                                         else {
@@ -577,12 +605,65 @@ internal fun KeyView(
                                     }
                                     val ch = ev.changes.firstOrNull { it.id == id } ?: break
                                     if (!ch.pressed) {
-                                        if (!swiped && !picker && !rolled) act.commitKey(k, " ")
+                                        if (!swiped && !picker && !rolled) {
+                                            val gesturesOn = !inTranslator && ZaswixExtrasStore.selectionGesturesEnabled(cContext)
+                                            if (gesturesOn) {
+                                                val timeout = ZaswixExtrasStore.selectionTapTimeoutMs(cContext).toLong()
+                                                val now = SystemClock.uptimeMillis()
+                                                val nextCount = if (now - ZaswixGestureState.lastSpaceUpAt <= timeout) {
+                                                    (ZaswixGestureState.spaceTapCount + 1)
+                                                } else 1
+                                                ZaswixGestureState.lastSpaceUpAt = now
+                                                when (nextCount) {
+                                                    2 -> {
+                                                        ZaswixGestureState.spaceTapCount = 2
+                                                        act.spaceSelectionGesture("WORD")
+                                                    }
+                                                    3 -> {
+                                                        ZaswixGestureState.spaceTapCount = 3
+                                                        act.spaceSelectionGesture("LINE")
+                                                    }
+                                                    else -> {
+                                                        ZaswixGestureState.spaceTapCount = 1
+                                                        act.commitKey(k, " ")
+                                                    }
+                                                }
+                                            } else {
+                                                ZaswixGestureState.spaceTapCount = 0
+                                                act.commitKey(k, " ")
+                                            }
+                                        } else {
+                                            ZaswixGestureState.spaceTapCount = 0
+                                        }
                                         break
                                     }
                                     if (picker || rolled) continue
                                     val dx = ch.position.x - down.position.x
                                     val dy = ch.position.y - down.position.y
+                                    if (!shiftSelecting && ZaswixGestureState.shiftHeld && !inTranslator && ZaswixExtrasStore.selectionGesturesEnabled(cContext)) {
+                                        shiftSelecting = true
+                                    }
+                                    val cursorStep = 18.dp.toPx() / cSettings.spaceCursorSpeed.coerceIn(0.25f, 4f)
+                                    if (shiftSelecting) {
+                                        if (!swiped && abs(dx) > slop) {
+                                            swiped = true
+                                            Rollover.done(holder)
+                                            lastX = ch.position.x
+                                            lastStepMs = ch.uptimeMillis
+                                            act.spaceShiftSelectDrag(if (dx > 0) 1 else -1, fastWord = false)
+                                        } else if (swiped) {
+                                            ch.consume()
+                                            val stepsX = ((ch.position.x - lastX) / cursorStep).toInt()
+                                            if (stepsX != 0) {
+                                                val dt = (ch.uptimeMillis - lastStepMs).coerceAtLeast(1L)
+                                                val fast = dt <= 55L && abs(stepsX) >= 2
+                                                lastX += stepsX * cursorStep
+                                                lastStepMs = ch.uptimeMillis
+                                                act.spaceShiftSelectDrag(stepsX, fastWord = fast)
+                                            }
+                                        }
+                                        continue
+                                    }
                                     if (!swiped && !horizontal && verticalMode != "OFF" && abs(dy) > slop && abs(dy) > abs(dx)) {
                                         vertical = true
                                         swiped = true
@@ -606,7 +687,6 @@ internal fun KeyView(
                                         continue
                                     }
                                     if (!swiped && abs(dx) > slop && abs(dx) >= abs(dy)) horizontal = true
-                                    val cursorStep = 18.dp.toPx() / cSettings.spaceCursorSpeed.coerceIn(0.25f, 4f)
                                     when (mode) {
                                         // быстрый свайп — язык; задержал палец и повёл — курсор (без ожидания удержания
                                         // для смены языка: решает, сколько палец простоял до начала движения)
@@ -1036,6 +1116,10 @@ internal fun KeyView(
             )
         }
         if (hint != null) {
+            val context = LocalContext.current
+            val customHintArgb = ZaswixExtrasStore.hintColor(context)
+            val customHintSize = ZaswixExtrasStore.hintSizeSp(context)
+            val hintColor = if (customHintArgb != 0) Color(customHintArgb) else fg.copy(alpha = 0.5f)
             // у скруглённой клавиши угол «съедает» подсказку: отступ растёт вместе со скруглением,
             // иначе «@» у правого верхнего края вылезает за плашку
             val hintPad = 2.dp + (settings.cornerRadiusDp * 0.25f).dp
@@ -1043,11 +1127,11 @@ internal fun KeyView(
                 hint,
                 // в самом углу клавиши, как в Gboard: подальше от буквы, чтобы не сливался с ней
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = hintPad, end = hintPad),
-                color = fg.copy(alpha = 0.5f),
+                color = hintColor,
                 fontFamily = font,
                 fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
-                lineHeight = 9.sp,
+                fontSize = customHintSize.sp,
+                lineHeight = customHintSize.sp,
                 maxLines = 1
             )
         }
@@ -1108,9 +1192,12 @@ internal fun BoxScope.PopupBubbles(
     val neonPanel = skinPopup?.material == SkinMaterial.OUTLINE
     val neumorphPanel = skinPopup?.material == SkinMaterial.NEUMORPH
     val solidPanel = skinPopup?.material == SkinMaterial.SOLID
-    val baseFill = skinPopup?.fill?.primary ?: if (glass) Color.White.copy(alpha = 0.25f) else palette.accentSoft
+    val context = LocalContext.current
+    val customPopupBg = ZaswixExtrasStore.popupBgColor(context)
+    val customPopupFg = ZaswixExtrasStore.popupTextColor(context)
+    val baseFill = if (customPopupBg != 0) Color(customPopupBg) else skinPopup?.fill?.primary ?: if (glass) Color.White.copy(alpha = 0.25f) else palette.accentSoft
     val selFill = skinPopup?.pressedFill?.primary ?: palette.accent
-    val baseText = skinPopup?.text ?: palette.onAccentSoft
+    val baseText = if (customPopupFg != 0) Color(customPopupFg) else skinPopup?.text ?: palette.onAccentSoft
     val selText = skinPopup?.pressedText ?: palette.onAccent
     val darkPopup = baseText.luminance() > 0.5f
     // без волнистых форм всплывающая буква — скруглённый прямоугольник, как в M3

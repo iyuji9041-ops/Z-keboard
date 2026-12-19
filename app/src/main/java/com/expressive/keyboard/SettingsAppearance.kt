@@ -157,11 +157,17 @@ internal fun FontPage(settings: KeyboardSettings) {
     val scope = rememberCoroutineScope()
     val fontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
-            val name = withContext(Dispatchers.IO) { importCustomFont(context, uri) }
+            val name = withContext(Dispatchers.IO) {
+                var displayName = "CustomFont.ttf"
+                context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0 && c.moveToFirst()) displayName = c.getString(idx) ?: displayName
+                }
+                ZaswixZipFontImporter.importFontOrZip(context, uri, displayName)
+            }
             if (name != null) {
-                KeyboardPrefs.saveCustomFont(context, name)
                 Toast.makeText(context, tr("Шрифт «{0}» применён", name), Toast.LENGTH_SHORT).show()
-            } else Toast.makeText(context, tr("Нужен корректный файл .ttf или .otf"), Toast.LENGTH_LONG).show()
+            } else Toast.makeText(context, "Select a valid .ttf, .otf, or DaFont .zip font archive", Toast.LENGTH_LONG).show()
         }
     }
     SettingsSection("Шрифт") {
@@ -199,7 +205,7 @@ internal fun FontPage(settings: KeyboardSettings) {
         ActionItem(
             icon = Icons.Rounded.FontDownload,
             title = "Загрузить свой шрифт",
-            subtitle = "Файл .ttf или .otf",
+            subtitle = "File .ttf, .otf, or DaFont .zip",
             onClick = { fontLauncher.launch("*/*") },
             trailing = if (settings.customFontName.isNotEmpty()) {
                 {
@@ -248,6 +254,34 @@ internal fun ColorsPage(settings: KeyboardSettings) {
     val auto = remember(cs) { buildKeyPalette(cs, KeyboardSettings()) }
     val monet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    var landRev by remember { mutableIntStateOf(0) }
+    val landVer = remember(landRev) { ZaswixExtrasStore.landscapeBgVersion(context) }
+    val landIsVideo = remember(landRev) { ZaswixExtrasStore.landscapeBgIsVideo(context) }
+    val landLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            importing = true
+            try {
+                val ok = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                    val type = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                    when {
+                        type?.startsWith("video/") != true && importBackground(context, uri, ZaswixExtrasStore.BG_IMAGE_LANDSCAPE_FILENAME) -> {
+                            ZaswixExtrasStore.setLandscapeBg(context, video = false)
+                            true
+                        }
+                        type?.startsWith("image/") != true && importBackgroundVideo(context, uri, ZaswixExtrasStore.BG_VIDEO_LANDSCAPE_FILENAME) -> {
+                            ZaswixExtrasStore.setLandscapeBg(context, video = true)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                if (ok) landRev++
+                else Toast.makeText(context, tr("Не удалось открыть фото или видео"), Toast.LENGTH_LONG).show()
+            } finally {
+                importing = false
+            }
+        }
+    }
     if (settings.showKeyboardPreview) PreviewSection(settings)
     // акцент — главный цвет клавиатуры: вверху и в одном месте (раньше он терялся среди цветов клавиш)
     val themeColors = PluginRepository.skinPlugin(settings)?.skin?.forMode(keyboardIsDark(settings))?.colors
@@ -291,18 +325,19 @@ internal fun ColorsPage(settings: KeyboardSettings) {
             exit = shrinkVertically() + fadeOut()
         ) {
             GroupItem {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SWATCHES.chunked(6).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            row.forEach { c ->
-                                ColorDot(Color(c), settings.seedColor == c) { KeyboardPrefs.edit(context) { putInt("seed_color", c) } }
-                            }
-                        }
-                    }
-                    FilledTonalButton(onClick = { picker = ColorTarget("seed_color", "Основной цвет") }, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(Color(settings.seedColor))
+                            .border(1.dp, cs.outlineVariant, CircleShape)
+                    )
+                    FilledTonalButton(onClick = { picker = ColorTarget("seed_color", "Main Theme Color (360° Wheel)") }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Colorize, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(tr("Выбрать любой цвет"))
+                        Text("Open 360° Color Wheel (Red & all hues)")
                     }
                 }
             }
@@ -342,6 +377,33 @@ internal fun ColorsPage(settings: KeyboardSettings) {
         )
         ActionItem(Icons.Rounded.RestartAlt, "Вернуть цвета темы", "Сбросить акцент, ручные цвета и прозрачность", onClick = { KeyboardPrefs.resetColors(context) })
     }
+    var extrasRev by remember { mutableIntStateOf(0) }
+    val customHintColor = remember(extrasRev) { ZaswixExtrasStore.hintColor(context) }
+    val customHintSize = remember(extrasRev) { ZaswixExtrasStore.hintSizeSp(context) }
+    val customPopupBg = remember(extrasRev) { ZaswixExtrasStore.popupBgColor(context) }
+    val customPopupFg = remember(extrasRev) { ZaswixExtrasStore.popupTextColor(context) }
+    SettingsSection("Corner Symbols & Keypress Popups") {
+        ColorRow("Corner Symbol Color", customHintColor, auto.onLetter.copy(alpha = 0.5f)) {
+            picker = ColorTarget("zaswix_hint_color", "Corner Symbol Color")
+        }
+        SliderItem(
+            icon = Icons.Rounded.FormatSize,
+            title = "Corner Symbol Size",
+            value = customHintSize,
+            range = 7f..16f,
+            format = { "${it.roundToInt()} sp" },
+            onCommit = { v ->
+                ZaswixExtrasStore.setHintSizeSp(context, v)
+                extrasRev++
+            }
+        )
+        ColorRow("Popup Bubble Fill Color", customPopupBg, auto.accentSoft) {
+            picker = ColorTarget("zaswix_popup_bg_color", "Popup Bubble Fill Color")
+        }
+        ColorRow("Popup Bubble Text Color", customPopupFg, auto.onAccentSoft) {
+            picker = ColorTarget("zaswix_popup_text_color", "Popup Bubble Text Color")
+        }
+    }
     picker?.let { t ->
         val current = when (t.key) {
             "seed_color" -> settings.seedColor
@@ -351,13 +413,22 @@ internal fun ColorsPage(settings: KeyboardSettings) {
             "color_func" -> settings.colorFunc
             "color_func_text" -> settings.colorFuncText
             "color_accent" -> settings.colorAccent
+            "zaswix_hint_color" -> customHintColor
+            "zaswix_popup_bg_color" -> customPopupBg
+            "zaswix_popup_text_color" -> customPopupFg
             else -> settings.colorAccentText
         }
         ColorPickerDialog(t.title, current, allowAuto = t.key != "seed_color", onDismiss = { picker = null }) { c ->
-            KeyboardPrefs.edit(context) {
-                putInt(t.key, c)
-                if (t.key == "seed_color") putString("color_source", "SEED")
+            when (t.key) {
+                "zaswix_hint_color" -> ZaswixExtrasStore.setHintColor(context, c)
+                "zaswix_popup_bg_color" -> ZaswixExtrasStore.setPopupBgColor(context, c)
+                "zaswix_popup_text_color" -> ZaswixExtrasStore.setPopupTextColor(context, c)
+                else -> KeyboardPrefs.edit(context) {
+                    putInt(t.key, c)
+                    if (t.key == "seed_color") putString("color_source", "SEED")
+                }
             }
+            extrasRev++
             picker = null
         }
     }
@@ -389,6 +460,34 @@ internal fun BackgroundPage(settings: KeyboardSettings) {
                     }
                 }
                 if (!ok) Toast.makeText(context, tr("Не удалось открыть фото или видео"), Toast.LENGTH_LONG).show()
+            } finally {
+                importing = false
+            }
+        }
+    }
+    var landRev by remember { mutableIntStateOf(0) }
+    val landVer = remember(landRev) { ZaswixExtrasStore.landscapeBgVersion(context) }
+    val landIsVideo = remember(landRev) { ZaswixExtrasStore.landscapeBgIsVideo(context) }
+    val landLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            importing = true
+            try {
+                val ok = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                    val type = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                    when {
+                        type?.startsWith("video/") != true && importBackground(context, uri, ZaswixExtrasStore.BG_IMAGE_LANDSCAPE_FILENAME) -> {
+                            ZaswixExtrasStore.setLandscapeBg(context, video = false)
+                            true
+                        }
+                        type?.startsWith("image/") != true && importBackgroundVideo(context, uri, ZaswixExtrasStore.BG_VIDEO_LANDSCAPE_FILENAME) -> {
+                            ZaswixExtrasStore.setLandscapeBg(context, video = true)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                if (ok) landRev++
+                else Toast.makeText(context, tr("Не удалось открыть фото или видео"), Toast.LENGTH_LONG).show()
             } finally {
                 importing = false
             }
@@ -489,6 +588,29 @@ internal fun BackgroundPage(settings: KeyboardSettings) {
                 }
             }
         }
+    }
+    SettingsSection("Landscape Backdrop (Photo / Video)") {
+        ActionItem(
+            icon = Icons.Rounded.StayCurrentLandscape,
+            title = if (landVer != 0L) "Change Landscape Backdrop" else "Choose Landscape Photo or Video",
+            subtitle = when {
+                importing -> "Importing..."
+                landVer != 0L && landIsVideo -> "Custom landscape video active"
+                landVer != 0L -> "Custom landscape photo active"
+                else -> "Optional separate photo or looping video for landscape mode"
+            },
+            onClick = { if (!importing) landLauncher.launch(arrayOf("image/*", "video/*")) },
+            trailing = if (landVer != 0L) {
+                {
+                    IconButton(enabled = !importing, onClick = {
+                        ZaswixExtrasStore.clearLandscapeBg(context)
+                        landRev++
+                    }) {
+                        Icon(Icons.Rounded.DeleteOutline, "Clear landscape backdrop", tint = cs.error)
+                    }
+                }
+            } else null
+        )
     }
 
 }

@@ -194,11 +194,17 @@ fun KeyboardRoot(
         val palette = rememberKeyPalette(settings)
         val baseFont = LocalKeyFont.current
         val font = remember(baseFont, skin) { skin?.fontFamily(baseFont) ?: baseFont }
-        val video = settings.hasBackgroundVideo
-        val image = if (settings.hasBackgroundImage && (!video || skin?.usesGlass == true)) {
-            rememberBackgroundBitmap(settings.bgImageVersion, video)
+        val context = LocalContext.current
+        val landVer = if (landscape) ZaswixExtrasStore.landscapeBgVersion(context) else 0L
+        val useLandBg = landscape && landVer != 0L
+        val bgVer = if (useLandBg) landVer else settings.bgImageVersion
+        val video = if (useLandBg) ZaswixExtrasStore.landscapeBgIsVideo(context) else settings.hasBackgroundVideo
+        val bgPhotoFile = if (useLandBg) ZaswixExtrasStore.BG_IMAGE_LANDSCAPE_FILENAME else KeyboardPrefs.BG_IMAGE_FILENAME
+        val bgVideoFile = if (useLandBg) ZaswixExtrasStore.BG_VIDEO_LANDSCAPE_FILENAME else KeyboardPrefs.BG_VIDEO_FILENAME
+        val image = if (bgVer != 0L && (!video || skin?.usesGlass == true)) {
+            rememberBackgroundBitmap(bgVer, video, if (video) bgVideoFile else bgPhotoFile)
         } else null
-        val hasMedia = video || image != null
+        val hasMedia = (bgVer != 0L && video) || image != null
         val density = LocalDensity.current
         SideEffect { PatternTiles.density = density.density }
         val backdrop = remember { Backdrop() }
@@ -286,7 +292,7 @@ fun KeyboardRoot(
                         Canvas(Modifier.matchParentSize().graphicsLayer { alpha = bgAlpha }) { drawSkinBackground(skin, size) }
                     }
                     if (hasMedia && bgAlpha > 0.01f) {
-                        if (video) KeyboardVideo(settings, Modifier.matchParentSize(), bgAlpha)
+                        if (video) KeyboardVideo(settings, Modifier.matchParentSize(), bgAlpha, bgVideoFile, bgVer)
                         else if (image != null) KeyboardPhoto(image, settings, Modifier.matchParentSize(), bgAlpha)
                         if (settings.bgDim > 0f) Box(Modifier.matchParentSize().background(palette.background.copy(alpha = settings.bgDim * bgAlpha)))
                     }
@@ -572,6 +578,7 @@ internal fun KeyboardScreen(
                 .padding(start = settings.sidePaddingDp.dp, end = settings.sidePaddingDp.dp, top = topPad, bottom = gap),
             verticalArrangement = Arrangement.spacedBy(gap)
         ) {
+            FloatingSelectionBar(state, actions, palette, font)
             if (settings.editBar && !settings.landscape) EditBar(state, actions, palette)
             // закреплённая панель функций — одна: если строку инструментов открыли в заголовке, вторая не нужна
             if (settings.pinnedTools && panel == ActivePanel.KEYBOARD && !state.toolbarOpen) {
@@ -591,7 +598,8 @@ internal fun KeyboardScreen(
             if (panel == ActivePanel.SCRIPT_INPUT) ScriptInputBar(actions, palette, font)
             Box(Modifier.fillMaxWidth().height(bodyHeight)) {
                 val targetBody = when (panel) {
-                    ActivePanel.EMOJI, ActivePanel.GIF, ActivePanel.CLIPBOARD, ActivePanel.VOICE, ActivePanel.PLUGINS ->
+                    ActivePanel.EMOJI, ActivePanel.GIF, ActivePanel.CLIPBOARD, ActivePanel.VOICE, ActivePanel.PLUGINS,
+                    ActivePanel.CUSTOM_SYMBOLS, ActivePanel.TEXT_STYLES, ActivePanel.USAGE_STATS ->
                         KeyboardBody(panel)
                     else -> KeyboardBody(panel, state.symbolsPage, lang)
                 }
@@ -768,6 +776,9 @@ private fun PanelBody(
         ActivePanel.CLIPBOARD -> ClipboardPanel(state, actions, settings, palette, font)
         ActivePanel.VOICE -> VoicePanel(state, actions, voice, palette, font, spec)
         ActivePanel.PLUGINS -> PluginsPanel(state, actions, palette, font)
+        ActivePanel.CUSTOM_SYMBOLS -> CustomSymbolsPanel(actions, palette, font)
+        ActivePanel.TEXT_STYLES -> TextStylesPanel(actions, palette, font)
+        ActivePanel.USAGE_STATS -> UsageStatsPanel(actions, settings, palette, font)
         else -> target.language?.let { lang ->
             KeyArea(target.page, state, lang, actions, settings, palette, font, popup, layer, glide,
                 active, keyMotion, animationScope)

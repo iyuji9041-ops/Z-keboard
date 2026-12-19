@@ -237,6 +237,35 @@ internal fun TypingPage(settings: KeyboardSettings, part: SettingsPage) {
             }
         }
     }
+    if (part == SettingsPage.GESTURES) {
+        var selRev by remember { mutableIntStateOf(0) }
+        val selEnabled = remember(selRev) { ZaswixExtrasStore.selectionGesturesEnabled(context) }
+        val selTimeout = remember(selRev) { ZaswixExtrasStore.selectionTapTimeoutMs(context) }
+        SettingsSection("Spacebar Selection Gestures") {
+            ToggleItem(
+                Icons.Rounded.SelectAll,
+                "Double-tap word / Triple-tap line / Shift+drag",
+                "Quickly select words, lines, or drag while holding Shift to expand selection",
+                selEnabled
+            ) {
+                ZaswixExtrasStore.setSelectionGesturesEnabled(context, it)
+                selRev++
+            }
+            if (selEnabled) {
+                SliderItem(
+                    icon = Icons.Rounded.Timer,
+                    title = "Tap Timeout",
+                    value = selTimeout.toFloat(),
+                    range = 200f..500f,
+                    format = { "${it.roundToInt()} ms" },
+                    onCommit = { v ->
+                        ZaswixExtrasStore.setSelectionTapTimeoutMs(context, v.roundToInt())
+                        selRev++
+                    }
+                )
+            }
+        }
+    }
     if (part == SettingsPage.GESTURES) SettingsSection("Enter") {
         ToggleItem(Icons.Rounded.Send, "Отправка долгим нажатием Enter",
             "Если приложение поддерживает IME-действие отправки", settings.enterHoldSend
@@ -252,6 +281,180 @@ internal fun TypingPage(settings: KeyboardSettings, part: SettingsPage) {
         ToggleItem(Icons.Rounded.Calculate, "Ответ после знака «=»",
             "Например, 199+123= показывает 322. Нажмите на ответ, чтобы вставить его.", settings.inlineCalculator
         ) { KeyboardPrefs.edit(context) { putBoolean("inline_calculator", it) } }
+    }
+    if (part == SettingsPage.TYPING) {
+        var styleRev by remember { mutableIntStateOf(0) }
+        val activeStyleId = remember(styleRev) { ZaswixExtrasStore.activeStyleId(context) }
+        val customStyles = remember(styleRev) { ZaswixExtrasStore.customStyles(context) }
+        var createStyleOpen by remember { mutableStateOf(false) }
+        val statsRev = ZaswixUsageStats.revision
+        val topWords = remember(statsRev) { ZaswixUsageStats.topWords(context, 15) }
+        val topEmojis = remember(statsRev) { ZaswixUsageStats.topEmojis(context, 15) }
+
+        val allStyleOptions = UnicodeTextStyle.entries.map {
+            it.id to "${it.label} (${TextStyleTransformer.transform("Abc", it)})"
+        } + customStyles.map { it.id to "${it.name} (${it.transform("Abc")})" }
+
+        SettingsSection("Live Text Styles & Builder") {
+            ChoiceItem(
+                Icons.Rounded.TextFormat,
+                "Active Typing Style",
+                "Transforms letters as you type in normal fields (never in password fields)",
+                allStyleOptions,
+                activeStyleId
+            ) { id ->
+                ZaswixExtrasStore.setActiveStyleId(context, id)
+                styleRev++
+            }
+            ActionItem(
+                Icons.Rounded.Add,
+                "Create Custom Text Style",
+                "Define your own a-z / A-Z mapping (like SmallCaps or Squid mix)",
+                onClick = { createStyleOpen = true }
+            )
+            for (c in customStyles) {
+                ActionItem(
+                    Icons.Rounded.Style,
+                    c.name,
+                    "Preview: ${c.transform("Zaswix Board 123")}",
+                    onClick = {
+                        ZaswixExtrasStore.setActiveStyleId(context, c.id)
+                        styleRev++
+                    },
+                    trailing = {
+                        IconButton(onClick = {
+                            val next = customStyles.filterNot { it.id == c.id }
+                            ZaswixExtrasStore.saveCustomStyles(context, next)
+                            if (activeStyleId == c.id) ZaswixExtrasStore.setActiveStyleId(context, UnicodeTextStyle.NORMAL.id)
+                            styleRev++
+                        }) {
+                            Icon(Icons.Rounded.DeleteOutline, "Delete style", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                )
+            }
+        }
+        if (createStyleOpen) {
+            var styleName by remember { mutableStateOf("") }
+            var mapRaw by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { createStyleOpen = false },
+                title = { Text("New Custom Text Style") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = styleName,
+                            onValueChange = { styleName = it },
+                            label = { Text("Style Name (e.g. Aesthetic)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = mapRaw,
+                            onValueChange = { mapRaw = it },
+                            label = { Text("26 glyphs/tokens for a-z (optional)") },
+                            placeholder = { Text("ᴀ ʙ ᴄ ... or continuous 26 chars") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val name = styleName.trim().ifEmpty { "Custom ${customStyles.size + 1}" }
+                        val tokens = CustomTextStyleDef.parseTokenList(mapRaw)
+                        val created = CustomTextStyleDef(
+                            name = name,
+                            baseStyleId = UnicodeTextStyle.SMALL_CAPS.id,
+                            lowerTokens = tokens
+                        )
+                        ZaswixExtrasStore.saveCustomStyles(context, customStyles + created)
+                        ZaswixExtrasStore.setActiveStyleId(context, created.id)
+                        styleRev++
+                        createStyleOpen = false
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { createStyleOpen = false }) { Text("Cancel") } }
+            )
+        }
+
+        SettingsSection("Most Used Words & Emojis") {
+            ActionItem(
+                Icons.Rounded.BarChart,
+                "Top Words (${topWords.size})",
+                if (topWords.isEmpty()) "No words counted yet (paused in Incognito/Password)"
+                else topWords.take(6).joinToString(" • ") { "${it.value} (${it.count})" },
+                onClick = {},
+                trailing = if (topWords.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { ZaswixUsageStats.clearWords(context) }) {
+                            Icon(Icons.Rounded.DeleteOutline, "Clear word stats", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else null
+            )
+            ActionItem(
+                Icons.Rounded.EmojiEmotions,
+                "Top Emojis (${topEmojis.size})",
+                if (topEmojis.isEmpty()) "No emojis counted yet"
+                else topEmojis.take(8).joinToString("  ") { "${it.value} ${it.count}×" },
+                onClick = {},
+                trailing = if (topEmojis.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { ZaswixUsageStats.clearEmojis(context) }) {
+                            Icon(Icons.Rounded.DeleteOutline, "Clear emoji stats", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else null
+            )
+        }
+        var symRev by remember { mutableIntStateOf(0) }
+        val symTabs = remember(symRev) { ZaswixExtrasStore.symbolTabs(context) }
+        var newTabDialog by remember { mutableStateOf(false) }
+        var addSymsTarget by remember { mutableStateOf<CustomSymbolTab?>(null) }
+        SettingsSection("Custom Symbol Tabs (${symTabs.size})") {
+            ActionItem(
+                Icons.Rounded.Add,
+                "Create Symbol Tab",
+                "e.g. Stars, Hearts, Decorative Frames",
+                onClick = { newTabDialog = true }
+            )
+            for (t in symTabs) {
+                ActionItem(
+                    Icons.Rounded.Star,
+                    "${t.name} (${t.symbols.size})",
+                    t.symbols.take(10).joinToString(" ").ifEmpty { "Tap to add symbols" },
+                    onClick = { addSymsTarget = t },
+                    trailing = if (symTabs.size > 1) {
+                        {
+                            IconButton(onClick = {
+                                val next = CustomSymbolsHelper.deleteTab(symTabs, t.id)
+                                ZaswixExtrasStore.saveSymbolTabs(context, next)
+                                symRev++
+                            }) {
+                                Icon(Icons.Rounded.DeleteOutline, "Delete ${t.name}", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    } else null
+                )
+            }
+        }
+        if (newTabDialog) {
+            TextInputDialog("New Symbol Tab", "", "Tab name (e.g. Stars ★)", onDismiss = { newTabDialog = false }) { name ->
+                val (next, created) = CustomSymbolsHelper.createTab(symTabs, name)
+                ZaswixExtrasStore.saveSymbolTabs(context, next)
+                ZaswixExtrasStore.setActiveSymbolTabId(context, created.id)
+                symRev++
+                newTabDialog = false
+            }
+        }
+        addSymsTarget?.let { t ->
+            TextInputDialog("Add Symbols to ${t.name}", "", "Paste or type symbols (★ ☆ ✦ ...)", onDismiss = { addSymsTarget = null }) { batch ->
+                val next = CustomSymbolsHelper.addSymbolsFromBatch(symTabs, t.id, batch)
+                ZaswixExtrasStore.saveSymbolTabs(context, next)
+                symRev++
+                addSymsTarget = null
+            }
+        }
     }
     if (part == SettingsPage.GESTURES) SettingsSection("Удобства") {
         ToggleItem(Icons.Rounded.DataArray, "Парные скобки", "( [ { « сразу закрываются, курсор встаёт внутрь", settings.autoPair) {
@@ -675,6 +878,97 @@ internal fun FeedbackPage(settings: KeyboardSettings) {
                         }
                     })
                 }
+            }
+        }
+    }
+    var soundMapRev by remember { mutableIntStateOf(0) }
+    var pendingSlot by remember { mutableStateOf<ZaswixSoundSlot?>(null) }
+    var pendingPerKeyLabel by remember { mutableStateOf<String?>(null) }
+    var askKeyLabel by remember { mutableStateOf(false) }
+    val slotMap = remember(soundMapRev) { ZaswixCustomSounds.slotMap(context) }
+    val perKeyMap = remember(soundMapRev) { ZaswixCustomSounds.perKeyMap(context) }
+
+    val slotAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val slot = pendingSlot ?: return@rememberLauncherForActivityResult
+        pendingSlot = null
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) { ZaswixCustomSounds.importSlotAudio(context, slot, uri) }
+            soundMapRev++
+            Toast.makeText(context, if (ok) "Saved sound for ${slot.label}" else "Audio import failed (max 2 MB)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val perKeyAudioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val label = pendingPerKeyLabel ?: return@rememberLauncherForActivityResult
+        pendingPerKeyLabel = null
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) { ZaswixCustomSounds.importPerKeyAudio(context, label, uri) }
+            soundMapRev++
+            Toast.makeText(context, if (ok) "Saved sound for key '$label'" else "Audio import failed (max 2 MB)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    SettingsSection("Custom Key-Type & Per-Key Sounds") {
+        for (slot in ZaswixSoundSlot.entries) {
+            val assigned = slotMap[slot.id] != null
+            ActionItem(
+                icon = Icons.Rounded.MusicNote,
+                title = slot.label,
+                subtitle = if (assigned) "Custom sound active (overrides synth)" else "Tap to assign .wav/.mp3/.ogg",
+                onClick = {
+                    pendingSlot = slot
+                    slotAudioLauncher.launch("audio/*")
+                },
+                trailing = if (assigned) {
+                    {
+                        IconButton(onClick = {
+                            ZaswixCustomSounds.clearSlotAudio(context, slot)
+                            soundMapRev++
+                        }) {
+                            Icon(Icons.Rounded.DeleteOutline, "Clear ${slot.label}", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else null
+            )
+        }
+        ActionItem(
+            icon = Icons.Rounded.Add,
+            title = "Add Per-Key Sound",
+            subtitle = "Pick any key (e.g. a, space, enter, shift) and bind an audio clip",
+            onClick = { askKeyLabel = true }
+        )
+        for ((kLabel, _) in perKeyMap) {
+            ActionItem(
+                icon = Icons.Rounded.Keyboard,
+                title = "Key '$kLabel'",
+                subtitle = "Custom sound active for this key",
+                onClick = {
+                    pendingPerKeyLabel = kLabel
+                    perKeyAudioLauncher.launch("audio/*")
+                },
+                trailing = {
+                    IconButton(onClick = {
+                        ZaswixCustomSounds.clearPerKeyAudio(context, kLabel)
+                        soundMapRev++
+                    }) {
+                        Icon(Icons.Rounded.DeleteOutline, "Remove sound for $kLabel", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            )
+        }
+    }
+    if (askKeyLabel) {
+        TextInputDialog(
+            title = "Per-Key Sound",
+            initial = "",
+            hint = "Key label (e.g. a, s, space, enter, backspace)",
+            onDismiss = { askKeyLabel = false }
+        ) { raw ->
+            askKeyLabel = false
+            val norm = ZaswixCustomSounds.normalizeKeyLabel(raw)
+            if (norm.isNotEmpty()) {
+                pendingPerKeyLabel = norm
+                perKeyAudioLauncher.launch("audio/*")
             }
         }
     }

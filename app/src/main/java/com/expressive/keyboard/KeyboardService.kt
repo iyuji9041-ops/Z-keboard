@@ -433,6 +433,7 @@ class ComposeKeyboardService : InputMethodService(),
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         KeyboardPrefs.ensureInit(this)
+        ZaswixUsageStats.ensureLoaded(this)
         WordPredictorEngine.ensureInitialized(this)
         EmojiCatalog.warmUp(this)
         EmojiRecents.load(this)
@@ -966,6 +967,11 @@ class ComposeKeyboardService : InputMethodService(),
         inputGeneration++
         flags = computeFlags(info)
         kb.passwordField = flags.isPassword
+        kb.selectionSensitive = flags.isPassword
+        kb.floatingSelectionVisible = false
+        cachedSelectionLen = 0
+        editHistory.clear()
+        syncUndoRedoFlags()
         // в поле пароля и в инкогнито моды не видят ни набираемого текста, ни буфера
         ScriptHost.privateMode = flags.isPassword || settings.incognito
         val inputType0 = info?.inputType ?: 0
@@ -1057,6 +1063,15 @@ class ComposeKeyboardService : InputMethodService(),
 
     /** Поле в нашем же приложении: обработка сдвигов курсора отложена до конца текущей правки. */
     private val selectionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val editHistory = EditHistoryManager()
+    private var replayingHistory = false
+    private var cachedSelectionLen = 0
+
+    private fun syncUndoRedoFlags() {
+        kb.canUndo = editHistory.undoSize > 0
+        kb.canRedo = editHistory.redoSize > 0
+    }
+
     private var deferredSelection = false
     private var inputGeneration = 0
 
@@ -1081,6 +1096,9 @@ class ComposeKeyboardService : InputMethodService(),
             return
         }
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        cachedSelectionLen = if (newSelStart >= 0 && newSelEnd >= 0) abs(newSelEnd - newSelStart) else 0
+        kb.selectionSensitive = flags.isPassword
+        kb.floatingSelectionVisible = !flags.isPassword && cachedSelectionLen > 0
         if (ScriptHost.has("selection")) ScriptHost.emit("selection", mapOf("start" to newSelStart, "end" to newSelEnd))
         // в поле появился текст — панель функций уступает подсказкам сразу, без ожидания предсказаний
         if (kb.fieldEmpty && (newSelStart > 0 || newSelEnd > 0 || candidatesEnd > 0)) kb.fieldEmpty = false
@@ -1192,6 +1210,10 @@ class ComposeKeyboardService : InputMethodService(),
         composingStart = -1
         if (text.isNotEmpty()) lastTypedChar = text.last()
         if (base >= 0) expect(base + text.length) else expectUnknown()
+        if (!replayingHistory && !flags.isPassword && text.isNotEmpty()) {
+            editHistory.recordInsert(text, base.coerceAtLeast(0))
+            syncUndoRedoFlags()
+        }
         // очень длинный текст (из буфера) уходит в приложение частями: один вызов упирается в лимит системы
         if (text.length <= 50_000) return ic.commitText(text, 1)
         for (chunk in text.chunked(50_000)) if (!ic.commitText(chunk, 1)) return false
@@ -1200,9 +1222,16 @@ class ComposeKeyboardService : InputMethodService(),
 
     private fun icDeleteBefore(ic: InputConnection, count: Int) {
         tapWord = null
+        val deleted = if (!replayingHistory && !flags.isPassword && count in 1..120) {
+            runCatching { ic.getTextBeforeCursor(count, 0)?.toString() }.getOrNull()
+        } else null
         ic.deleteSurroundingText(count, 0)
         if (expSelStart >= 0 && expSelStart == expSelEnd) expect(max(0, expSelStart - count)) else expectUnknown()
         lastTypedChar = null
+        if (!deleted.isNullOrEmpty()) {
+            editHistory.recordDelete(deleted, selectionStart().coerceAtLeast(0))
+            syncUndoRedoFlags()
+        }
     }
 
     private fun resolveCorrection(word: String): String? {
@@ -1507,6 +1536,7 @@ class ComposeKeyboardService : InputMethodService(),
         if (!flags.isPassword && flags.suggestions && !settings.incognito) {
             val prev2 = if (previous.isNotEmpty()) wordBeforePrevious(previous) else ""
             WordPredictorEngine.learn(kb.language, previous, word, boost, prev2)
+            ZaswixUsageStats.recordWord(this, word, blocked = false)
         }
         if (ScriptHost.has("word") && !flags.isPassword && !settings.incognito) ScriptHost.emit("word", mapOf("word" to word, "previous" to previous))
     }
@@ -2002,6 +2032,21 @@ class ComposeKeyboardService : InputMethodService(),
         if (!repeating && resumeWordAfterDelete(ic)) return
         autoSpace = false
         tokenHasSymbol = true
+        if (!repeating && !replayingHistory && !flags.isPassword) {
+            val delText = if (cachedSelectionLen > 0) {
+                runCatching { ic.getSelectedText(0)?.toString() }.getOrNull()
+            } else {
+                runCatching {
+                    val b = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                    if (b.length >= 2 && b.last().isLowSurrogate()) b.takeLast(2) else b.takeLast(1)
+                }.getOrNull()
+            }
+            if (!delText.isNullOrEmpty()) {
+                val pos = (selectionStart() - if (cachedSelectionLen > 0) 0 else delText.length).coerceAtLeast(0)
+                editHistory.recordDelete(delText, pos)
+                syncUndoRedoFlags()
+            }
+        }
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         if (expSelStart >= 0) {
             if (expSelStart != expSelEnd) expect(min(expSelStart, expSelEnd)) else expect(max(0, expSelStart - 1))
@@ -2197,9 +2242,10 @@ class ComposeKeyboardService : InputMethodService(),
     override fun keyDown(key: KeyModel) {
         val special = key.type == KeyType.SPACE || key.type == KeyType.ENTER ||
             key.type == KeyType.BACKSPACE || key.type == KeyType.SHIFT
-        HapticsEngine.keyPress(this, inputView, settings, special)
+        val keyLabel = KeyboardGeometry.nameOf(key)
+        HapticsEngine.keyPress(this, inputView, settings, special, key.type, keyLabel)
         if (ScriptHost.has("press") && !flags.isPassword) {
-            ScriptHost.emit("press", mapOf("label" to KeyboardGeometry.nameOf(key), "type" to key.type.name.lowercase()))
+            ScriptHost.emit("press", mapOf("label" to keyLabel, "type" to key.type.name.lowercase()))
         }
         if (ScriptHost.has("typing") && !ScriptHost.privateMode) {
             val stats = typingStats ?: TypingStats().also { typingStats = it }
@@ -2274,10 +2320,15 @@ class ComposeKeyboardService : InputMethodService(),
                 val typingShift = kb.shift
                 shiftBeforeKey = typingShift
                 val pi = panelInput
-                val typed = if (pi == null && ScriptHost.has("key") && !flags.isPassword) {
+                val rawTyped = if (pi == null && ScriptHost.has("key") && !flags.isPassword) {
                     ScriptHost.filterKey(text) ?: return
                 } else text
-                if (typingShift == ShiftState.SINGLE && typed.any { isWordLetter(it) || it.isDigit() }) kb.shift = ShiftState.OFF
+                val styleId = if (pi == null && !flags.isPassword) ZaswixExtrasStore.activeStyleId(this) else UnicodeTextStyle.NORMAL.id
+                val typed = if (pi == null && !flags.isPassword && styleId != UnicodeTextStyle.NORMAL.id) {
+                    noCorrectWord = true
+                    TextStyleTransformer.transformById(rawTyped, styleId, ZaswixExtrasStore.customStyles(this))
+                } else rawTyped
+                if (typingShift == ShiftState.SINGLE && rawTyped.any { isWordLetter(it) || it.isDigit() }) kb.shift = ShiftState.OFF
                 if (pi != null) {
                     if (kb.panel == ActivePanel.TRANSLATE) {
                         val c = translatorCursor()
@@ -2650,6 +2701,7 @@ class ComposeKeyboardService : InputMethodService(),
         }
         if (chip.isEmoji) {
             EmojiRecents.add(this, chip.commitWord)
+            ZaswixUsageStats.recordEmoji(this, chip.commitWord, flags.isPassword || settings.incognito)
             val glue = composing.isEmpty() && ic.getTextBeforeCursor(1, 0)?.lastOrNull()?.let { isWordLetter(it) || it.isDigit() } == true
             icCommit(ic, (if (glue) " " else "") + chip.commitWord + " ")
             undo = null
@@ -2714,8 +2766,9 @@ class ComposeKeyboardService : InputMethodService(),
     override fun commitEmoji(emoji: String) {
         deletedText = null
         if (settings.clipboardHideOnType && kb.clipOffer != null) clearClipOffer()
-        HapticsEngine.keyPress(this, inputView, settings, false)
+        HapticsEngine.keyPress(this, inputView, settings, false, KeyType.STICKERS, emoji)
         EmojiRecents.add(this, emoji)
+        ZaswixUsageStats.recordEmoji(this, emoji, flags.isPassword || settings.incognito)
         commitText(emoji)
         // как в Gboard: выбрали эмодзи — сразу вернулись к буквам, не закрывая панель вручную
         if (settings.emojiReturnToKeyboard && (kb.panel == ActivePanel.EMOJI || kb.panel == ActivePanel.EMOJI_SEARCH)) {
@@ -3007,34 +3060,33 @@ class ComposeKeyboardService : InputMethodService(),
 
     override fun pasteClipOffer() {
         val entry = kb.clipOffer ?: return
-        // пароль вставляется как есть: ни в историю, ни в «недавние»
-        if (kb.clipOfferSecret) {
+        // Explicit user tap pastes directly in PIN/password/incognito fields without saving to history
+        if (kb.clipOfferSecret || flags.isPassword || settings.incognito) {
             if (commitEditorText(entry)) clearClipOffer()
-        } else if (settings.clipboardHistory && !flags.isPassword && !settings.incognito) commitClip(entry)
+        } else if (settings.clipboardHistory) {
+            commitClip(entry)
+        } else if (commitEditorText(entry)) {
+            clearClipOffer()
+        }
     }
 
     private fun commitPastedText(text: String): Boolean {
         if (text.isEmpty()) return false
-        val suffix = if (settings.clipboardSpaceAfterPaste && flags.suggestions && !text.last().isWhitespace()) " " else ""
+        val suffix = if (!flags.isPassword && settings.clipboardSpaceAfterPaste && flags.suggestions && !text.last().isWhitespace()) " " else ""
         return commitEditorText(text + suffix)
     }
 
     private fun pasteFromEditorToolbar(ic: InputConnection) {
         val text = runCatching {
             val clip = clipboardManager?.primaryClip ?: return@runCatching null
-            if (clip.itemCount != 1 || clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
-                return@runCatching null
-            }
+            if (clip.itemCount == 0) return@runCatching null
             val item = clip.getItemAt(0)
-            if (item.htmlText != null || item.uri != null || item.intent != null || item.text is android.text.Spanned) {
-                return@runCatching null
-            }
-            item.text?.toString()?.takeIf { it.isNotEmpty() }
+            item.coerceToText(this)?.toString()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
-        val pasted = if (text == null || !flags.suggestions) {
-            ic.performContextMenuAction(android.R.id.paste)
-        } else {
-            commitPastedText(text)
+        val pasted = when {
+            flags.isPassword -> ic.performContextMenuAction(android.R.id.paste) || (text != null && icCommit(ic, text))
+            text == null || !flags.suggestions -> ic.performContextMenuAction(android.R.id.paste)
+            else -> commitPastedText(text)
         }
         if (pasted && text != null && text.trim() == kb.clipOffer) clearClipOffer()
     }
@@ -3241,6 +3293,191 @@ class ComposeKeyboardService : InputMethodService(),
         }
     }
 
+    override fun toggleEditBar() {
+        HapticsEngine.tick(this, inputView, settings)
+        KeyboardPrefs.edit(this) { putBoolean("edit_bar", !settings.editBar) }
+    }
+
+    override fun shiftSwipeUpEdit() {
+        toggleEditBar()
+    }
+
+    override fun setShiftHeld(held: Boolean) {
+        kb.shiftHoldActive = held
+    }
+
+    override fun undoEdit() {
+        val ic = currentInputConnection ?: return
+        HapticsEngine.tick(this, inputView, settings)
+        finishComposing(ic)
+        val op = editHistory.popUndo()
+        if (op == null) {
+            pluginKey(ic, "undo")
+            return
+        }
+        replayingHistory = true
+        try {
+            ic.beginBatchEdit()
+            when (op.type) {
+                EditOpType.INSERT -> {
+                    val before = runCatching { ic.getTextBeforeCursor(op.text.length + 12, 0)?.toString() }.getOrNull().orEmpty()
+                    if (before.endsWith(op.text)) {
+                        ic.deleteSurroundingText(op.text.length, 0)
+                    } else if (op.position >= 0) {
+                        ic.setSelection(op.position, op.position + op.text.length)
+                        ic.commitText("", 1)
+                    }
+                }
+                EditOpType.DELETE -> {
+                    if (expSelStart >= 0 && expSelStart != op.position) {
+                        runCatching { ic.setSelection(op.position, op.position) }
+                    }
+                    ic.commitText(op.text, 1)
+                }
+                EditOpType.REPLACE -> {
+                    if (op.position >= 0) {
+                        ic.setSelection(op.position, op.position + op.text.length)
+                    }
+                    ic.commitText(op.previousText, 1)
+                }
+            }
+            ic.endBatchEdit()
+            expectUnknown()
+        } finally {
+            replayingHistory = false
+            syncUndoRedoFlags()
+            schedulePredictions()
+        }
+    }
+
+    override fun redoEdit() {
+        val ic = currentInputConnection ?: return
+        HapticsEngine.tick(this, inputView, settings)
+        finishComposing(ic)
+        val op = editHistory.popRedo()
+        if (op == null) {
+            pluginKey(ic, "redo")
+            return
+        }
+        replayingHistory = true
+        try {
+            ic.beginBatchEdit()
+            when (op.type) {
+                EditOpType.INSERT -> {
+                    if (expSelStart >= 0 && expSelStart != op.position) {
+                        runCatching { ic.setSelection(op.position, op.position) }
+                    }
+                    ic.commitText(op.text, 1)
+                }
+                EditOpType.DELETE -> {
+                    val before = runCatching { ic.getTextBeforeCursor(op.text.length + 12, 0)?.toString() }.getOrNull().orEmpty()
+                    if (before.endsWith(op.text)) {
+                        ic.deleteSurroundingText(op.text.length, 0)
+                    } else if (op.position >= 0) {
+                        ic.setSelection(op.position, op.position + op.text.length)
+                        ic.commitText("", 1)
+                    }
+                }
+                EditOpType.REPLACE -> {
+                    if (op.position >= 0) {
+                        ic.setSelection(op.position, op.position + op.previousText.length)
+                    }
+                    ic.commitText(op.text, 1)
+                }
+            }
+            ic.endBatchEdit()
+            expectUnknown()
+        } finally {
+            replayingHistory = false
+            syncUndoRedoFlags()
+            schedulePredictions()
+        }
+    }
+
+    override fun spaceSelectionGesture(gesture: String) {
+        if (flags.isPassword || !ZaswixExtrasStore.selectionGesturesEnabled(this)) return
+        val ic = currentInputConnection ?: return
+        finishComposing(ic)
+        // Remove the accidental trailing space inserted on tap-1 before word selection
+        if (gesture == "WORD") {
+            val preTrim = runCatching { ic.getTextBeforeCursor(2, 0)?.toString() }.getOrNull().orEmpty()
+            if (preTrim.endsWith(" ")) icDeleteBefore(ic, 1)
+        }
+        val before = runCatching { ic.getTextBeforeCursor(240, 0)?.toString() }.getOrNull().orEmpty()
+        val selected = runCatching { ic.getSelectedText(0)?.toString() }.getOrNull().orEmpty()
+        val after = runCatching { ic.getTextAfterCursor(240, 0)?.toString() }.getOrNull().orEmpty()
+        val beforePlusSel = before + selected
+        val localRange = when (gesture) {
+            "LINE" -> SelectionBoundaryHelper.findLineRange(beforePlusSel, after)
+            else -> SelectionBoundaryHelper.findWordRange(beforePlusSel, after)
+        } ?: return
+        val cursorEndGlobal = when {
+            expSelEnd >= 0 -> expSelEnd
+            else -> runCatching {
+                ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let { it.startOffset + it.selectionEnd }
+            }.getOrNull() ?: beforePlusSel.length
+        }
+        val base = (cursorEndGlobal - beforePlusSel.length).coerceAtLeast(0)
+        val selStart = base + localRange.first
+        val selEnd = base + localRange.last
+        if (selEnd > selStart && ic.setSelection(selStart, selEnd)) {
+            expSelStart = selStart
+            expSelEnd = selEnd
+            cachedSelectionLen = selEnd - selStart
+            kb.floatingSelectionVisible = true
+            HapticsEngine.tick(this, inputView, settings)
+        }
+    }
+
+    override fun spaceShiftSelectDrag(steps: Int, fastWord: Boolean) {
+        if (steps == 0 || flags.isPassword || !ZaswixExtrasStore.selectionGesturesEnabled(this)) return
+        val ic = currentInputConnection ?: return
+        finishComposing(ic)
+        val shiftMeta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        val count = if (fastWord) 1 else abs(steps).coerceAtMost(8)
+        if (fastWord) {
+            val code = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            sendChord(ic, code, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or shiftMeta)
+        } else {
+            val code = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            repeat(count) { sendChord(ic, code, shiftMeta) }
+        }
+        expectUnknown()
+        val now = SystemClock.uptimeMillis()
+        if (now - lastCursorTickAt >= 32L) {
+            lastCursorTickAt = now
+            HapticsEngine.tick(this, inputView, settings)
+        }
+    }
+
+    override fun floatingSelectionAction(action: String) {
+        val ic = currentInputConnection ?: return
+        HapticsEngine.tick(this, inputView, settings)
+        when (action) {
+            "cut" -> {
+                ic.performContextMenuAction(android.R.id.cut)
+                kb.floatingSelectionVisible = false
+            }
+            "copy" -> {
+                ic.performContextMenuAction(android.R.id.copy)
+                kb.floatingSelectionVisible = false
+            }
+            "paste" -> {
+                pasteFromEditorToolbar(ic)
+                kb.floatingSelectionVisible = false
+            }
+            "select_all" -> {
+                ic.performContextMenuAction(android.R.id.selectAll)
+                kb.floatingSelectionVisible = !flags.isPassword
+            }
+            "delete" -> {
+                deleteBackward()
+                kb.floatingSelectionVisible = false
+            }
+            "close" -> kb.floatingSelectionVisible = false
+        }
+    }
+
     override fun globeHold() {
         when (settings.globeLongPress) {
             "SYSTEM" -> (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
@@ -3349,10 +3586,8 @@ class ComposeKeyboardService : InputMethodService(),
     private fun syncClipboard() {
         val s = settings
         if (s.incognito) return
-        // пароль из менеджера паролей: в историю и к модам не попадает, но один раз предлагается вставить
-        // (скрытым, как в Gboard) — в том числе в поле пароля
+        // score/PIN/OTP in password box: offer once transiently as hidden without saving anywhere
         if (offerSecretClip()) return
-        // поле пароля: скопированное не попадает ни в историю, ни к модам
         if (flags.isPassword) return
         if (!s.clipboardHistory) {
             if (kb.clipboard.isNotEmpty()) {
@@ -3400,17 +3635,18 @@ class ComposeKeyboardService : InputMethodService(),
         }
     }
 
-    /** true — в буфере пароль (флаг IS_SENSITIVE); свежий предлагается вставить, нигде не сохраняясь. */
+    /** true — transient offer for sensitive clip OR fresh clip in password/PIN box; never persisted. */
     private fun offerSecretClip(): Boolean = runCatching {
         val clip = clipboardManager?.primaryClip ?: return false
         val desc = clip.description ?: return false
-        if (desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE") != true) return false
+        val isSensitive = desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        if (!isSensitive && !flags.isPassword) return false
         val stamp = if (Build.VERSION.SDK_INT >= 26) desc.timestamp else 0L
-        if (stamp != 0L && stamp == lastClipStamp) return true
+        if (stamp != 0L && stamp == lastClipStamp && kb.clipOffer != null) return true
         lastClipStamp = stamp
         val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim()
         val now = System.currentTimeMillis()
-        if (!text.isNullOrEmpty() && stamp > 0 && now - stamp in 0..CLIP_OFFER_MS) {
+        if (!text.isNullOrEmpty() && (stamp == 0L || now - stamp in 0..CLIP_OFFER_MS)) {
             kb.clipOffer = text
             kb.clipOfferSecret = true
             kb.clipOfferCollapsed = false

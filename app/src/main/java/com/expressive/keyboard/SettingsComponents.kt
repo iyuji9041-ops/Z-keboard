@@ -836,87 +836,13 @@ internal fun ColorPickerDialog(
     autoLabel: String = "Авто",
     onPick: (Int) -> Unit
 ) {
-    val start = remember { FloatArray(3).also { AndroidColor.colorToHSV(if (initial == 0) 0xFF6750A4.toInt() else initial, it) } }
-    var h by remember { mutableFloatStateOf(start[0]) }
-    var s by remember { mutableFloatStateOf(start[1]) }
-    var v by remember { mutableFloatStateOf(start[2]) }
-    var alpha by remember { mutableFloatStateOf(if (initial == 0 || !withAlpha) 1f else (initial ushr 24) / 255f) }
-    val color = hsvColor(h, s, v).copy(alpha = alpha)
-    var hex by remember { mutableStateOf(String.format("%06X", color.toArgb() and 0xFFFFFF)) }
-    fun setFrom(argb: Int) {
-        val t = FloatArray(3)
-        AndroidColor.colorToHSV(argb, t)
-        h = t[0]; s = t[1]; v = t[2]
-        hex = String.format("%06X", argb and 0xFFFFFF)
-    }
-    fun syncHex() {
-        hex = String.format("%06X", hsvColor(h, s, v).toArgb() and 0xFFFFFF)
-    }
-    val cs = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    val spec = remember { WavySpec(ShapeProfile.SINE, 12, 0.06f) }
-                    Box(Modifier.size(72.dp).wavyBackground(spec, color), contentAlignment = Alignment.Center) {
-                        Text(tr("Аа"), color = contentColorFor(color), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                    }
-                    OutlinedTextField(
-                        value = hex,
-                        onValueChange = { t ->
-                            val clean = t.removePrefix("#").uppercase().filter { it in "0123456789ABCDEF" }.take(6)
-                            hex = clean
-                            if (clean.length == 6) {
-                                val argb = (0xFF000000 or clean.toLong(16)).toInt()
-                                val tmp = FloatArray(3)
-                                AndroidColor.colorToHSV(argb, tmp)
-                                h = tmp[0]; s = tmp[1]; v = tmp[2]
-                            }
-                        },
-                        prefix = { Text("#") },
-                        singleLine = true,
-                        label = { Text("HEX") },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Text(tr("Оттенок"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                GradientBar(h / 360f, remember { Brush.horizontalGradient((0..6).map { hsvColor(it * 60f, 1f, 1f) }) }, hsvColor(h, 1f, 1f)) {
-                    h = it * 360f
-                    syncHex()
-                }
-                Text(tr("Насыщенность"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                GradientBar(s, Brush.horizontalGradient(listOf(hsvColor(h, 0f, v), hsvColor(h, 1f, v))), color) {
-                    s = it
-                    syncHex()
-                }
-                Text(tr("Яркость"), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                GradientBar(v, Brush.horizontalGradient(listOf(Color.Black, hsvColor(h, s, 1f))), color) {
-                    v = it
-                    syncHex()
-                }
-                if (withAlpha) {
-                    Text(tr("Непрозрачность") + " · ${(alpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                    GradientBar(alpha, Brush.horizontalGradient(listOf(hsvColor(h, s, v).copy(alpha = 0f), hsvColor(h, s, v))), color) { alpha = it }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SWATCHES.chunked(6).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            row.forEach { c -> ColorDot(Color(c), c == color.copy(alpha = 1f).toArgb(), 38.dp) { setFrom(c) } }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { Button(onClick = { onPick(color.toArgb()) }) { Text(tr("Готово")) } },
-        dismissButton = {
-            Row {
-                if (allowAuto) TextButton(onClick = { onPick(0) }) { Text(tr(autoLabel)) }
-                TextButton(onClick = onDismiss) { Text(tr("Отмена")) }
-            }
-        }
+    ZaswixHsvColorWheelDialog(
+        title = tr(title),
+        initialArgb = initial,
+        allowAuto = allowAuto,
+        supportsAlpha = withAlpha,
+        onDismiss = onDismiss,
+        onConfirm = onPick
     )
 }
 

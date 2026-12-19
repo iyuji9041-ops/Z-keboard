@@ -214,7 +214,7 @@ fun rememberBackgroundBitmap(version: Long, video: Boolean = false, fileName: St
     val state = androidx.compose.runtime.key(version, video, fileName) { produceState<ImageBitmap?>(null) {
         value = if (version == 0L) null else withContext(Dispatchers.IO) {
             runCatching {
-                if (video) return@runCatching readBackgroundVideoFrame(context)
+                if (video) return@runCatching readBackgroundVideoFrame(context, fileName)
                 val f = File(context.filesDir, fileName)
                 if (!f.exists()) null else {
                     // файл уже уменьшен при выборе, но на всякий случай — не больше ~2000 px по стороне

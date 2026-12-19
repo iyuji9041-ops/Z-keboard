@@ -415,8 +415,17 @@ internal fun EmojiPanel(recents: List<String>, actions: KeyboardActions, setting
         }
     }
     val recentTitle = tr("Недавние")
-    val sections = remember(categorized, recents, recentTitle) {
-        listOf(EmojiSection("recent", recentTitle, "🕒", recents)) + categorized
+    val statsRev = ZaswixUsageStats.revision
+    val mostUsed = remember(statsRev) { ZaswixUsageStats.topEmojis(context, 16) }
+    val mostUsedCounts = remember(mostUsed) { mostUsed.associate { it.value to it.count } }
+    val sections = remember(categorized, recents, recentTitle, mostUsed) {
+        buildList {
+            add(EmojiSection("recent", recentTitle, "🕒", recents))
+            if (mostUsed.isNotEmpty()) {
+                add(EmojiSection("most_used", "Most Used", "🔥", mostUsed.map { it.value }))
+            }
+            addAll(categorized)
+        }
     }
     val starts = remember(sections) {
         var offset = 0
@@ -507,7 +516,19 @@ internal fun EmojiPanel(recents: List<String>, actions: KeyboardActions, setting
                             contentAlignment = Alignment.Center
                         ) {
                             EmojiGlyph(e, glyphSize, style, emojiFont)
-                            if (item != null && item.variants.isNotEmpty() && item.emoji == e) {
+                            if (section.id == "most_used") {
+                                val cnt = mostUsedCounts[e] ?: 0
+                                if (cnt > 0) {
+                                    Text(
+                                        "$cnt",
+                                        color = palette.accent,
+                                        fontFamily = font,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp, top = 1.dp)
+                                    )
+                                }
+                            } else if (item != null && item.variants.isNotEmpty() && item.emoji == e) {
                                 // точка в углу: у эмодзи есть тона кожи
                                 Box(
                                     Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(4.dp)

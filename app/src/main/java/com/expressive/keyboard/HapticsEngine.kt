@@ -246,11 +246,18 @@ object HapticsEngine {
 
     /** Звук без вибрации: при выборе стиля в настройках. */
     fun previewSound(context: Context, s: KeyboardSettings, special: Boolean = false) {
-        playSound(context, s.copy(soundEnabled = true), special)
+        playSound(context, s.copy(soundEnabled = true), special, KeyType.CHARACTER, null)
     }
 
-    private fun playSound(context: Context, s: KeyboardSettings, special: Boolean) {
+    private fun playSound(
+        context: Context,
+        s: KeyboardSettings,
+        special: Boolean,
+        keyType: KeyType = KeyType.CHARACTER,
+        keyLabel: String? = null
+    ) {
         if (!s.soundEnabled) return
+        if (ZaswixCustomSounds.tryPlay(context, s.soundVolume, ZaswixSoundSlot.forKey(keyType), keyLabel)) return
         if (ensurePool(context, s)) {
             val id = poolSounds.getOrElse(if (special) 1 else 0) { 0 }
             if (id != 0 && id in loaded) {
@@ -272,8 +279,15 @@ object HapticsEngine {
         worker.post { runCatching { audio?.playSoundEffect(fx, vol) } }
     }
 
-    fun keyPress(context: Context, view: View?, s: KeyboardSettings, special: Boolean) {
-        playSound(context, s, special)
+    fun keyPress(
+        context: Context,
+        view: View?,
+        s: KeyboardSettings,
+        special: Boolean,
+        keyType: KeyType = KeyType.CHARACTER,
+        keyLabel: String? = null
+    ) {
+        playSound(context, s, special, keyType, keyLabel)
         if (!s.hapticsEnabled) return
         runCatching {
             val v = motor(context)

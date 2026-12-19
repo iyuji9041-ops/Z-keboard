@@ -54,7 +54,17 @@ object SettingsSearch {
         add(SettingsPage.THEMES, "Импорт темы", "json загрузить файл темы import theme")
 
         // Цвета
-        add(SettingsPage.COLORS, "Цвета", "палитра окраска palette color", target = "")
+        add(SettingsPage.COLORS, "Цвета", "палитра окраска palette color wheel red", target = "")
+        add(SettingsPage.COLORS, "Corner Symbol Color & Size", "corner hint symbol color size", target = "Corner Symbols & Keypress Popups")
+        add(SettingsPage.COLORS, "Popup Bubble Fill & Text Color", "popup bubble fill text color", target = "Corner Symbols & Keypress Popups")
+        add(SettingsPage.COLORS, "360° HSV Color Wheel", "red color wheel hsv hex", target = "Open 360° Color Wheel (Red & all hues)")
+        add(SettingsPage.BACKGROUND, "Landscape Backdrop (Photo / Video)", "landscape portrait video photo wallpaper backdrop")
+        add(SettingsPage.FONT, "DaFont ZIP Font Import", "dafont zip ttf otf font")
+        add(SettingsPage.TYPING, "Live Text Styles (SmallCaps, Squid Game, Custom)", "text style smallcaps bold squid game font style", target = "Live Text Styles & Builder")
+        add(SettingsPage.TYPING, "Most Used Words & Emojis", "most used words emojis count statistics", target = "Most Used Words & Emojis")
+        add(SettingsPage.TYPING, "Custom Symbol Tabs", "custom symbols stars hearts frames import tab", target = "Custom Symbol Tabs")
+        add(SettingsPage.GESTURES, "Spacebar Selection Gestures", "double tap triple tap shift drag word line select timeout", target = "Spacebar Selection Gestures")
+        add(SettingsPage.FEEDBACK, "Custom Slot & Per-Key Sounds", "custom sound per key slot space enter delete shift", target = "Custom Key-Type & Per-Key Sounds")
         add(SettingsPage.COLORS, "Палитра Material You", "monet обои динамические цвета material you dynamic", target = "Палитра|Источник цветов")
         add(SettingsPage.COLORS, "Акцентный цвет", "акцент enter shift галочка подсветка accent color seed", target = "Акцент: Enter, Shift, нажатие, подсветка|Акцентный цвет")
         add(SettingsPage.COLORS, "Текст на акценте", "цвет значка enter accent text")

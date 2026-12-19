@@ -710,6 +710,12 @@ object Toolbar {
             }
         }
         for (b in ScriptHost.buttons) if (b.toolbar) add(ToolDef("btn:${b.pluginId}:${b.id}", tr(b.title), null, null, b.icon))
+        add(ToolDef("undo", "Undo", "undo", Icons.AutoMirrored.Rounded.Undo, null))
+        add(ToolDef("redo", "Redo", "redo", Icons.AutoMirrored.Rounded.Redo, null))
+        add(ToolDef("edit_bar", "Text Edit", "edit_bar", Icons.Rounded.SelectAll, null))
+        add(ToolDef("text_styles", "Text Styles", "text_styles", Icons.Rounded.TextFormat, null))
+        add(ToolDef("custom_symbols", "Custom Symbols", "custom_symbols", Icons.Rounded.Star, null))
+        add(ToolDef("usage_stats", "Most Used", "usage_stats", Icons.Rounded.BarChart, null))
         add(ToolDef("translate", tr("Переводчик"), "translate", Icons.Rounded.Translate, null))
         add(ToolDef("ai_fix", tr("Исправить текст"), "ai_fix", Icons.Rounded.AutoFixHigh, null))
         add(ToolDef("gif", "GIF", "gif", Icons.Rounded.GifBox, null))
@@ -769,6 +775,12 @@ internal fun ToolbarPill(state: KeyboardState, actions: KeyboardActions, setting
     fun click(id: String) {
         if (dragging != null || SystemClock.uptimeMillis() - dragEndedAt < 400L) return
         when {
+            id == "undo" -> actions.undoEdit()
+            id == "redo" -> actions.redoEdit()
+            id == "edit_bar" -> actions.toggleEditBar()
+            id == "text_styles" -> actions.togglePanel(ActivePanel.TEXT_STYLES)
+            id == "custom_symbols" -> actions.togglePanel(ActivePanel.CUSTOM_SYMBOLS)
+            id == "usage_stats" -> actions.togglePanel(ActivePanel.USAGE_STATS)
             id == "plugins" -> actions.togglePanel(ActivePanel.PLUGINS)
             id == "translate" -> actions.togglePanel(ActivePanel.TRANSLATE)
             id == "ai_fix" -> actions.togglePanel(ActivePanel.AI_WRITE)
@@ -856,6 +868,10 @@ internal fun ToolbarPill(state: KeyboardState, actions: KeyboardActions, setting
             key(id) {
                 val selected = when (id) {
                     "plugins" -> state.panel == ActivePanel.PLUGINS
+                    "edit_bar" -> settings.editBar
+                    "text_styles" -> state.panel == ActivePanel.TEXT_STYLES
+                    "custom_symbols" -> state.panel == ActivePanel.CUSTOM_SYMBOLS
+                    "usage_stats" -> state.panel == ActivePanel.USAGE_STATS
                     "translate" -> state.panel == ActivePanel.TRANSLATE
                     "ai_fix" -> state.aiBusy || state.panel == ActivePanel.AI_WRITE || state.panel == ActivePanel.AI_PROMPT
                     "gif" -> state.panel == ActivePanel.GIF || state.panel == ActivePanel.GIF_SEARCH

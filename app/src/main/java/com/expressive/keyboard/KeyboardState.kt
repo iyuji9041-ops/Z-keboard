@@ -213,6 +213,12 @@ class KeyboardState {
     var instantUi by mutableStateOf(true)
     /** Last Bangla consonant immediately before cursor (for Gboard-style dynamic matra/kar row). */
     var banglaMatraConsonant by mutableStateOf<String?>(null)
+    /** Floating Cut/Copy/Paste/SelectAll/Delete bar visible when non-sensitive text is selected. */
+    var floatingSelectionVisible by mutableStateOf(false)
+    var selectionSensitive by mutableStateOf(false)
+    var canUndo by mutableStateOf(false)
+    var canRedo by mutableStateOf(false)
+    var shiftHoldActive by mutableStateOf(false)
 }
 
 @Stable
@@ -284,6 +290,14 @@ interface KeyboardActions {
     fun rambler() {}
     /** Поле ввода мода: submit — отправить набранное (✓), иначе закрыть без отправки (←). */
     fun scriptPromptDone(submit: Boolean) {}
+    fun undoEdit() {}
+    fun redoEdit() {}
+    fun shiftSwipeUpEdit() {}
+    fun setShiftHeld(held: Boolean) {}
+    fun spaceSelectionGesture(gesture: String) {}
+    fun spaceShiftSelectDrag(steps: Int, fastWord: Boolean) {}
+    fun toggleEditBar() {}
+    fun floatingSelectionAction(action: String) {}
 }
 
 /**
@@ -351,6 +365,14 @@ internal class SafeActions(private val a: KeyboardActions, private val onError: 
     override fun backspaceSelectDone(delete: Boolean) = guard { a.backspaceSelectDone(delete) }
     override fun rambler() = guard { a.rambler() }
     override fun scriptPromptDone(submit: Boolean) = guard { a.scriptPromptDone(submit) }
+    override fun undoEdit() = guard { a.undoEdit() }
+    override fun redoEdit() = guard { a.redoEdit() }
+    override fun shiftSwipeUpEdit() = guard { a.shiftSwipeUpEdit() }
+    override fun setShiftHeld(held: Boolean) = guard { a.setShiftHeld(held) }
+    override fun spaceSelectionGesture(gesture: String) = guard { a.spaceSelectionGesture(gesture) }
+    override fun spaceShiftSelectDrag(steps: Int, fastWord: Boolean) = guard { a.spaceShiftSelectDrag(steps, fastWord) }
+    override fun toggleEditBar() = guard { a.toggleEditBar() }
+    override fun floatingSelectionAction(action: String) = guard { a.floatingSelectionAction(action) }
 }
 
 @Stable
